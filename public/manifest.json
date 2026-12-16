@@ -1,0 +1,18 @@
+{
+  "name": "BloomSpace — Personal Growth & Wellness",
+  "short_name": "BloomSpace",
+  "description": "Anti-doom-scrolling quotes, smart calendar, habit tracker, study rooms, and cycle wellness tracker.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#C8DCE4",
+  "theme_color": "#C8DCE4",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

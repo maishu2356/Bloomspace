@@ -1,0 +1,967 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bell,
+  Cake,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  GraduationCap,
+  Plus,
+  Repeat,
+  Target,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { AppState, CalendarEvent, CalendarEventType, CalendarRepeatType } from '../types';
+import {
+  addDays,
+  diffDays,
+  formatShortDate,
+  getMonthGrid,
+  getShortWeekdayLabel,
+  getTodayKey,
+  getWeekDates,
+  parseDateKey,
+} from '../utils/dateUtils';
+
+interface CalendarPageProps {
+  state: AppState;
+  onAddEvent: (ev: CalendarEvent) => void;
+  onUpdateEvent: (ev: CalendarEvent) => void;
+  onToggleEventDone: (id: string) => void;
+  onDeleteEvent: (id: string) => void;
+  onToast: (msg: string) => void;
+}
+
+type CalViewMode = 'month' | 'week' | 'schedule';
+
+const COLOR_SWATCHES = ['#667eea', '#e87fa5', '#58b4ec', '#22c55e', '#f59e0b', '#e06449', '#64748b'];
+
+const EVENT_DEFAULT_COLORS: Record<CalendarEventType, string> = {
+  event: '#58b4ec',
+  course: '#667eea',
+  birthday: '#f59e0b',
+  goal: '#e87fa5',
+  reminder: '#22c55e',
+};
+
+const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+
+function doesEventOccurOnDate(ev: CalendarEvent, dateKey: string): boolean {
+  // Multi-day spanning course / timeline
+  if (ev.endDate) {
+    return dateKey >= ev.date && dateKey <= ev.endDate;
+  }
+
+  if (dateKey === ev.date) return true;
+  // Birthdays automatically repeat every year unless explicitly set to 'none'
+  const rep = ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none');
+  if (rep === 'none') return false;
+  if (dateKey < ev.date && rep !== 'yearly') return false;
+  if (ev.repeatUntil && dateKey > ev.repeatUntil) return false;
+
+  const startObj = parseDateKey(ev.date);
+  const curObj = parseDateKey(dateKey);
+
+  switch (rep) {
+    case 'daily':
+      return true;
+    case 'weekdays': {
+      const dow = curObj.getDay();
+      return dow >= 1 && dow <= 5;
+    }
+    case 'weekly':
+      return curObj.getDay() === startObj.getDay();
+    case 'monthly':
+      return curObj.getDate() === startObj.getDate();
+    case 'yearly':
+      return curObj.getMonth() === startObj.getMonth() && curObj.getDate() === startObj.getDate();
+    default:
+      return false;
+  }
+}
+
+export const CalendarPage: React.FC<CalendarPageProps> = ({
+  state,
+  onAddEvent,
+  onUpdateEvent,
+  onToggleEventDone,
+  onDeleteEvent,
+  onToast,
+}) => {
+  const todayKey = getTodayKey();
+  const todayDate = parseDateKey(todayKey);
+
+  const [viewMode, setViewMode] = useState<CalViewMode>('month');
+  const [viewYear, setViewYear] = useState(todayDate.getFullYear());
+  const [viewMonth, setViewMonth] = useState(todayDate.getMonth());
+  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [activeLayers, setActiveLayers] = useState<CalendarEventType[]>([
+    'course',
+    'goal',
+    'event',
+    'reminder',
+    'birthday',
+  ]);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Add event form
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<CalendarEventType>('course');
+  const [date, setDate] = useState(todayKey);
+  const [endDate, setEndDate] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [repeat, setRepeat] = useState<CalendarRepeatType>('none');
+  const [repeatUntil, setRepeatUntil] = useState('');
+  const [color, setColor] = useState(EVENT_DEFAULT_COLORS.course);
+  const [notes, setNotes] = useState('');
+
+  const filteredEvents = useMemo(
+    () =>
+      state.events.filter((ev) => {
+        const normalizedType: CalendarEventType = ev.type === 'birthday' ? 'event' : ev.type;
+        return activeLayers.includes(normalizedType);
+      }),
+    [state.events, activeLayers]
+  );
+
+  const monthCells = useMemo(() => getMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
+  const weekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
+
+  const monthTitle = useMemo(() => {
+    return new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+  }, [viewYear, viewMonth]);
+
+  const toggleLayer = (layer: CalendarEventType) => {
+    setActiveLayers((prev) =>
+      prev.includes(layer) ? (prev.length > 1 ? prev.filter((l) => l !== layer) : prev) : [...prev, layer]
+    );
+  };
+
+  const prevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const nextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const getEventsOnDate = (dateKey: string) =>
+    filteredEvents.filter((ev) => doesEventOccurOnDate(ev, dateKey));
+
+  const selectedDayEvents = useMemo(
+    () => getEventsOnDate(selectedDate),
+    [filteredEvents, selectedDate]
+  );
+
+  // Active multi-day courses/timelines
+  const activeTimelines = useMemo(() => {
+    return filteredEvents
+      .filter((ev) => ev.endDate && ev.endDate >= todayKey)
+      .sort((a, b) => (a.endDate! > b.endDate! ? 1 : -1));
+  }, [filteredEvents, todayKey]);
+
+  // Multi-day spanning ribbon bars for the currently visible week (Google Calendar / Notion style)
+  const weekSpanningBars = useMemo(() => {
+    const wStart = weekDates[0];
+    const wEnd = weekDates[6];
+    return filteredEvents
+      .filter((ev) => ev.endDate && ev.date <= wEnd && ev.endDate >= wStart)
+      .map((ev) => {
+        const clampedStart = ev.date < wStart ? wStart : ev.date;
+        const clampedEnd = ev.endDate! > wEnd ? wEnd : ev.endDate!;
+        const startCol = Math.max(0, diffDays(wStart, clampedStart)); // 0..6
+        const endCol = Math.min(6, diffDays(wStart, clampedEnd)); // 0..6
+        const daysLeft = Math.max(0, diffDays(todayKey, ev.endDate!));
+        return { ev, startCol, spanCols: endCol - startCol + 1, daysLeft };
+      });
+  }, [filteredEvents, weekDates, todayKey]);
+
+  // Schedule agenda (next 14 days)
+  const upcomingSchedule = useMemo(() => {
+    return Array.from({ length: 14 }, (_, i) => {
+      const dKey = addDays(todayKey, i);
+      const list = getEventsOnDate(dKey);
+      return { dKey, list };
+    }).filter((day) => day.list.length > 0);
+  }, [filteredEvents, todayKey]);
+
+  const handleOpenAdd = (presetType?: CalendarEventType) => {
+    const nextType = presetType ?? 'event';
+    setEditingId(null);
+    setType(nextType);
+    setColor(EVENT_DEFAULT_COLORS[nextType]);
+    setDate(selectedDate);
+    setEndDate(nextType === 'course' ? addDays(selectedDate, 30) : '');
+    setTitle('');
+    setStartTime('');
+    setRepeat('none');
+    setRepeatUntil('');
+    setNotes('');
+    setShowAddModal(true);
+  };
+
+  const handleOpenEdit = (ev: CalendarEvent) => {
+    setEditingId(ev.id);
+    setTitle(ev.title);
+    setType(ev.type === 'birthday' ? 'event' : ev.type);
+    setDate(ev.date);
+    setEndDate(ev.endDate ?? '');
+    setStartTime(ev.startTime ?? '');
+    setRepeat(ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none'));
+    setRepeatUntil(ev.repeatUntil ?? '');
+    setColor(ev.color);
+    setNotes(ev.notes ?? '');
+    setShowAddModal(true);
+  };
+
+  const handleCreateOrSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    const isMultiDay = Boolean(endDate && endDate > date);
+    const effectiveRepeat: CalendarRepeatType = isMultiDay ? 'none' : repeat;
+
+    const payload: CalendarEvent = {
+      id: editingId ?? 'ev-' + Date.now(),
+      title: title.trim(),
+      date,
+      endDate: isMultiDay ? endDate : undefined,
+      startTime: startTime || undefined,
+      type,
+      repeat: effectiveRepeat,
+      repeatUntil: !isMultiDay && effectiveRepeat !== 'none' && repeatUntil ? repeatUntil : undefined,
+      color,
+      notes: notes.trim() || undefined,
+      completed: editingId
+        ? state.events.find((x) => x.id === editingId)?.completed ?? false
+        : false,
+    };
+
+    if (editingId) {
+      onUpdateEvent(payload);
+      onToast('Event updated ✨');
+    } else {
+      onAddEvent(payload);
+      onToast(
+        isMultiDay
+          ? `Timeline tracked (${formatShortDate(date)} → ${formatShortDate(endDate)}) 🎓`
+          : effectiveRepeat !== 'none'
+          ? `Repeating ${effectiveRepeat} event saved 🔁`
+          : 'Added to your Calendar 📅'
+      );
+    }
+    setShowAddModal(false);
+    setEditingId(null);
+  };
+
+  const renderTypeIcon = (t: CalendarEventType) => {
+    switch (t) {
+      case 'course':
+        return <GraduationCap size={14} />;
+      case 'birthday':
+        return <Cake size={14} />;
+      case 'goal':
+        return <Target size={14} />;
+      case 'reminder':
+        return <Bell size={14} />;
+      default:
+        return <Clock size={14} />;
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Top View Switcher (Month | Week | Schedule) + Today Jump */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div
+          style={{
+            flex: 1,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 3,
+            padding: 3.5,
+            borderRadius: 14,
+            background: 'var(--bg-chip)',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          {(
+            [
+              ['month', 'Month'],
+              ['week', 'Week'],
+              ['schedule', 'Schedule'],
+            ] as [CalViewMode, string][]
+          ).map(([mode, lbl]) => {
+            const active = viewMode === mode;
+            return (
+              <button
+                key={mode}
+                onClick={() => setViewMode(mode)}
+                style={{
+                  border: 'none',
+                  borderRadius: 11,
+                  padding: '7px 4px',
+                  background: active ? 'var(--bg-surface)' : 'transparent',
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  boxShadow: active ? 'var(--shadow-soft)' : 'none',
+                  fontFamily: 'inherit',
+                  fontSize: '0.76rem',
+                  fontWeight: active ? 700 : 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {lbl}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          className="btn-soft"
+          style={{ padding: '8px 11px', fontSize: '0.74rem', borderRadius: 12 }}
+          onClick={() => {
+            setSelectedDate(todayKey);
+            setViewYear(todayDate.getFullYear());
+            setViewMonth(todayDate.getMonth());
+          }}
+        >
+          Today
+        </button>
+      </div>
+
+      {/* Calendar Layer Filters */}
+      <div className="h-scroll">
+        {(
+          [
+            ['course', '🎓 Courses'],
+            ['goal', '🎯 Goals'],
+            ['reminder', '🔔 Reminders'],
+            ['event', '📅 Events'],
+          ] as [CalendarEventType, string][]
+        ).map(([layer, label]) => {
+          const on = activeLayers.includes(layer);
+          return (
+            <button
+              key={layer}
+              className={`pill-chip ${on ? 'active' : ''}`}
+              style={{ padding: '5px 11px', fontSize: '0.72rem' }}
+              onClick={() => toggleLayer(layer)}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* VIEW 1: MONTH VIEW */}
+      {viewMode === 'month' && (
+        <div
+          className="card"
+          style={{
+            borderRadius: 24,
+            padding: '15px 12px 14px',
+            boxShadow: 'var(--shadow-card)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 12,
+              paddingBottom: 10,
+              borderBottom: '1px solid var(--border-subtle)',
+            }}
+          >
+            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={prevMonth}>
+              <ChevronLeft size={18} />
+            </button>
+            <div style={{ fontSize: '1rem', fontWeight: 700 }}>{monthTitle}</div>
+            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={nextMonth}>
+              <ChevronRight size={18} />
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', textAlign: 'center', marginBottom: 6 }}>
+            {WEEKDAYS.map((w) => (
+              <div key={w} style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                {w}
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', rowGap: 5 }}>
+            {monthCells.map((cell) => {
+              const dayNum = parseDateKey(cell.dateKey).getDate();
+              const isSelected = cell.dateKey === selectedDate;
+              const isToday = cell.dateKey === todayKey;
+              const dayEvents = getEventsOnDate(cell.dateKey);
+
+              return (
+                <button
+                  key={cell.dateKey}
+                  onClick={() => setSelectedDate(cell.dateKey)}
+                  style={{
+                    border: isSelected ? '1.8px solid var(--accent-ring)' : '1.8px solid transparent',
+                    background: isToday && !isSelected ? 'var(--accent-soft)' : 'transparent',
+                    borderRadius: 11,
+                    height: 38,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 2,
+                    cursor: 'pointer',
+                    color: cell.inMonth ? 'var(--text-primary)' : 'var(--text-muted)',
+                    opacity: cell.inMonth ? 1 : 0.35,
+                    fontWeight: isSelected || isToday ? 700 : 500,
+                    fontSize: '0.82rem',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  <span>{dayNum}</span>
+                  {dayEvents.length > 0 && (
+                    <div style={{ display: 'flex', gap: 2 }}>
+                      {dayEvents.slice(0, 3).map((ev) => (
+                        <span
+                          key={ev.id}
+                          style={{
+                            width: 4.5,
+                            height: 4.5,
+                            borderRadius: '50%',
+                            background: ev.color,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: GOOGLE CALENDAR / NOTION WEEK VIEW WITH SPANNING RIBBON BARS */}
+      {viewMode === 'week' && (
+        <div className="card" style={{ padding: '14px 10px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {/* Week Navigation */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <button
+              className="icon-btn"
+              style={{ width: 30, height: 30 }}
+              onClick={() => setSelectedDate(addDays(selectedDate, -7))}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>
+              {formatShortDate(weekDates[0])} – {formatShortDate(weekDates[6])}
+            </span>
+            <button
+              className="icon-btn"
+              style={{ width: 30, height: 30 }}
+              onClick={() => setSelectedDate(addDays(selectedDate, 7))}
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+
+          {/* 7-Day Column Headers */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', textAlign: 'center', gap: 3 }}>
+            {weekDates.map((dKey) => {
+              const isSelected = dKey === selectedDate;
+              const isToday = dKey === todayKey;
+              return (
+                <button
+                  key={dKey}
+                  onClick={() => setSelectedDate(dKey)}
+                  style={{
+                    border: 'none',
+                    background: isSelected ? 'var(--accent-soft)' : 'transparent',
+                    borderRadius: 10,
+                    padding: '5px 2px',
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  <div style={{ fontSize: '0.64rem', fontWeight: 700, color: isToday ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
+                    {getShortWeekdayLabel(dKey)}
+                  </div>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: 2 }}>
+                    {parseDateKey(dKey).getDate()}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Continuous Spanning Multi-Day Course / Project Ribbon Bars (like Google Calendar!) */}
+          {weekSpanningBars.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {weekSpanningBars.map(({ ev, startCol, spanCols, daysLeft }) => (
+                <div
+                  key={ev.id}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(7, 1fr)',
+                    gap: 2,
+                  }}
+                >
+                  <div
+                    onClick={() => handleOpenEdit(ev)}
+                    style={{
+                      gridColumn: `${startCol + 1} / span ${spanCols}`,
+                      background: ev.color,
+                      color: '#ffffff',
+                      borderRadius: 7,
+                      padding: '4px 8px',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 6,
+                      overflow: 'hidden',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {ev.title}
+                    </span>
+                    <span style={{ fontSize: '0.62rem', opacity: 0.9, flexShrink: 0 }}>
+                      {daysLeft === 0 ? 'Ends today' : `${daysLeft}d left`}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Per-Day Repeating / Single Event Chips */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3, borderTop: '1px solid var(--border-subtle)', paddingTop: 8 }}>
+            {weekDates.map((dKey) => {
+              const singleItems = getEventsOnDate(dKey).filter((e) => !e.endDate);
+              return (
+                <div key={dKey} style={{ display: 'flex', flexDirection: 'column', gap: 4, minHeight: 54 }}>
+                  {singleItems.slice(0, 3).map((ev) => (
+                    <div
+                      key={ev.id}
+                      onClick={() => handleOpenEdit(ev)}
+                      style={{
+                        background: ev.color,
+                        color: '#ffffff',
+                        borderRadius: 6,
+                        padding: '3px 4px',
+                        fontSize: '0.58rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        cursor: 'pointer',
+                      }}
+                      title={ev.title}
+                    >
+                      {ev.title}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 3: SCHEDULE / NOTION AGENDA */}
+      {viewMode === 'schedule' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+          {upcomingSchedule.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: 24, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              No upcoming events in the next 14 days.
+            </div>
+          ) : (
+            upcomingSchedule.map(({ dKey, list }) => (
+              <div key={dKey} className="card" style={{ padding: '11px 13px' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 800, color: dKey === todayKey ? 'var(--accent-primary)' : 'var(--text-secondary)', marginBottom: 7 }}>
+                  {dKey === todayKey ? 'TODAY · ' : ''}
+                  {formatShortDate(dKey)} ({getShortWeekdayLabel(dKey)})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {list.map((ev) => (
+                    <div
+                      key={ev.id}
+                      onClick={() => handleOpenEdit(ev)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        borderLeft: `3.5px solid ${ev.color}`,
+                        paddingLeft: 9,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700 }}>{ev.title}</div>
+                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                          {ev.endDate
+                            ? `${formatShortDate(ev.date)} → ${formatShortDate(ev.endDate)}`
+                            : ev.repeat && ev.repeat !== 'none'
+                            ? `Repeats ${ev.repeat}`
+                            : ev.startTime || ev.type}
+                        </div>
+                      </div>
+                      {ev.endDate && (
+                        <span style={{ fontSize: '0.66rem', fontWeight: 700, color: ev.color, flexShrink: 0 }}>
+                          {Math.max(0, diffDays(todayKey, ev.endDate))}d left
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* ACTIVE COURSE & PROJECT TIMELINES (Always visible in Month & Week) */}
+      {viewMode !== 'schedule' && activeTimelines.length > 0 && (
+        <div>
+          <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+            <span>Course & Project Timelines</span>
+            <span style={{ fontSize: '0.7rem' }}>{activeTimelines.length} active</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {activeTimelines.map((tl) => {
+              const total = Math.max(1, diffDays(tl.date, tl.endDate!));
+              const elapsed = Math.max(0, Math.min(total, diffDays(tl.date, todayKey)));
+              const left = Math.max(0, diffDays(todayKey, tl.endDate!));
+              const pct = Math.round((elapsed / total) * 100);
+
+              return (
+                <div
+                  key={tl.id}
+                  className="card"
+                  onClick={() => handleOpenEdit(tl)}
+                  style={{ padding: '12px 14px', borderRadius: 18, cursor: 'pointer' }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: '0.86rem' }}>
+                      <span style={{ color: tl.color }}>{renderTypeIcon(tl.type)}</span>
+                      <span>{tl.title}</span>
+                    </div>
+                    <span
+                      style={{
+                        background: left <= 5 ? 'rgba(244,63,94,0.14)' : 'var(--accent-soft)',
+                        color: left <= 5 ? '#e11d48' : 'var(--accent-primary)',
+                        padding: '3px 8px',
+                        borderRadius: 999,
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {left === 0 ? 'Ends Today!' : `${left}d left`}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', margin: '5px 0 7px' }}>
+                    {formatShortDate(tl.date)} → {formatShortDate(tl.endDate!)} · {pct}% elapsed
+                  </div>
+                  <div style={{ height: 6, borderRadius: 999, background: 'var(--bg-surface-soft)', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: tl.color, borderRadius: 999 }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* SELECTED DAY EVENTS + ADD BUTTON */}
+      {viewMode !== 'schedule' && (
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+            <div className="section-title" style={{ margin: 0 }}>
+              {selectedDate === todayKey ? 'Today · ' : ''}
+              {formatShortDate(selectedDate)}
+            </div>
+            <button
+              className="btn-primary"
+              style={{ padding: '7px 12px', fontSize: '0.76rem', borderRadius: 999 }}
+              onClick={() => handleOpenAdd()}
+            >
+              <Plus size={14} /> Add Event / Course
+            </button>
+          </div>
+
+          {selectedDayEvents.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '16px 14px', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+              Clear schedule for {formatShortDate(selectedDate)}.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {selectedDayEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="card"
+                  style={{
+                    padding: '11px 13px',
+                    borderRadius: 18,
+                    borderLeft: `4px solid ${ev.color}`,
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start', flex: 1 }}>
+                    <button
+                      onClick={() => onToggleEventDone(ev.id)}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        padding: 2,
+                        color: ev.completed ? '#10b981' : 'var(--text-muted)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <CheckCircle2 size={19} />
+                    </button>
+                    <div
+                      onClick={() => handleOpenEdit(ev)}
+                      style={{ flex: 1, cursor: 'pointer' }}
+                    >
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: '0.88rem',
+                          textDecoration: ev.completed ? 'line-through' : 'none',
+                          opacity: ev.completed ? 0.6 : 1,
+                        }}
+                      >
+                        {ev.title}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {ev.startTime && <span>{ev.startTime}</span>}
+                        {ev.endDate && (
+                          <span>
+                            {formatShortDate(ev.date)} – {formatShortDate(ev.endDate)}
+                          </span>
+                        )}
+                        {((ev.repeat && ev.repeat !== 'none') || ev.type === 'birthday') && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: ev.color, fontWeight: 700 }}>
+                            <Repeat size={11} /> {ev.repeat && ev.repeat !== 'none' ? ev.repeat : 'yearly'}
+                          </span>
+                        )}
+                      </div>
+                      {ev.notes && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 3 }}>{ev.notes}</div>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    className="icon-btn"
+                    style={{ width: 28, height: 28, color: 'var(--text-muted)' }}
+                    onClick={() => {
+                      onDeleteEvent(ev.id);
+                      onToast('Event removed');
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ADD / EDIT EVENT, REPEATING REMINDER OR COURSE TIMELINE SHEET */}
+      {showAddModal && (
+        <div className="sheet-backdrop" onClick={() => setShowAddModal(false)}>
+          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-header">
+              <h3>{editingId ? 'Edit Event / Course' : 'New Event, Course or Repeat'}</h3>
+              <button className="icon-btn" onClick={() => setShowAddModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateOrSave} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+              <input
+                className="input-field"
+                placeholder="Title (e.g., Udemy Course, CAPSTONE, Mom's Birthday)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                required
+              />
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                {(
+                  [
+                    ['event', 'Event'],
+                    ['course', 'Course'],
+                    ['goal', 'Goal'],
+                    ['reminder', 'Reminder'],
+                  ] as [CalendarEventType, string][]
+                ).map(([t, label]) => (
+                  <button
+                    type="button"
+                    key={t}
+                    className={`pill-chip ${type === t ? 'active' : ''}`}
+                    style={{ fontSize: '0.75rem', padding: '7px 4px', textAlign: 'center' }}
+                    onClick={() => {
+                      setType(t);
+                      setColor(EVENT_DEFAULT_COLORS[t]);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Start Date + End Date (works for any multi-day course or project!) */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    className="input-field"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    End Date (Course / Span)
+                  </label>
+                  <input
+                    type="date"
+                    className="input-field"
+                    value={endDate}
+                    min={date}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Repeat Options (when single-day event/reminder) */}
+              {(!endDate || endDate <= date) && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div>
+                    <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      Repeat
+                    </label>
+                    <select
+                      className="input-field"
+                      value={repeat}
+                      onChange={(e) => setRepeat(e.target.value as CalendarRepeatType)}
+                    >
+                      <option value="none">Does not repeat</option>
+                      <option value="daily">Every Day</option>
+                      <option value="weekdays">Weekdays (Mon–Fri)</option>
+                      <option value="weekly">Weekly</option>
+                      <option value="monthly">Monthly</option>
+                      <option value="yearly">Yearly</option>
+                    </select>
+                  </div>
+                  {repeat !== 'none' ? (
+                    <div>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                        Repeat Until (optional)
+                      </label>
+                      <input
+                        type="date"
+                        className="input-field"
+                        value={repeatUntil}
+                        min={date}
+                        onChange={(e) => setRepeatUntil(e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                        Time (optional)
+                      </label>
+                      <input
+                        type="time"
+                        className="input-field"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Color Swatches */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Color:</span>
+                {COLOR_SWATCHES.map((hex) => (
+                  <button
+                    type="button"
+                    key={hex}
+                    onClick={() => setColor(hex)}
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: '50%',
+                      background: hex,
+                      border: color === hex ? '2.5px solid var(--text-primary)' : '2px solid transparent',
+                      cursor: 'pointer',
+                    }}
+                  />
+                ))}
+              </div>
+
+              <textarea
+                className="input-field"
+                rows={2}
+                placeholder="Notes or course milestones..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                {editingId && (
+                  <button
+                    type="button"
+                    className="btn-soft"
+                    style={{ color: '#e11d48' }}
+                    onClick={() => {
+                      onDeleteEvent(editingId);
+                      setShowAddModal(false);
+                      setEditingId(null);
+                      onToast('Event deleted');
+                    }}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
+                <button type="submit" className="btn-primary" style={{ flex: 1 }}>
+                  {editingId ? 'Save Changes ✨' : 'Save to Calendar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

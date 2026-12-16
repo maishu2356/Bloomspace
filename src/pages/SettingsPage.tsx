@@ -1,0 +1,432 @@
+import React, { useRef, useState } from 'react';
+import {
+  Bell,
+  CloudDownload,
+  CloudUpload,
+  Download,
+  Github,
+  Lock,
+  Palette,
+  Plus,
+  RotateCcw,
+  Type,
+  Upload,
+  User,
+} from 'lucide-react';
+import { AppSettings, AppState, FontId, ThemeId } from '../types';
+import { ALL_QUOTE_CATEGORIES, BONUS_QUOTE_CATEGORIES } from '../data/initialData';
+import { pullFromGitHubGist, pushToGitHubGist } from '../utils/githubSync';
+
+interface SettingsPageProps {
+  state: AppState;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onUpdatePeriodPin: (enabled: boolean, pinCode: string) => void;
+  onReplaceState: (next: AppState) => void;
+  onResetDemo: () => void;
+  onToast: (msg: string) => void;
+}
+
+const THEME_CARDS: { id: ThemeId; name: string; swatches: [string, string, string] }[] = [
+  { id: 'misty-blush', name: 'Misty Blue & Blush', swatches: ['#c8dce4', '#e87fa5', '#7ec8f8'] },
+  { id: 'lavender-ivory', name: 'Lavender Ivory', swatches: ['#e6dff0', '#c97fa8', '#c7b4e8'] },
+  { id: 'matcha-cream', name: 'Matcha Cream', swatches: ['#d5e2d5', '#d98276', '#9fd1a9'] },
+  { id: 'midnight-dark', name: 'Midnight Dark', swatches: ['#121821', '#f08cb0', '#26384f'] },
+];
+
+const FONT_OPTIONS: { id: FontId; label: string }[] = [
+  { id: 'dm-sans', label: 'DM Sans (Clean)' },
+  { id: 'quicksand', label: 'Quicksand (Soft)' },
+  { id: 'jakarta', label: 'Jakarta (Crisp)' },
+];
+
+export const SettingsPage: React.FC<SettingsPageProps> = ({
+  state,
+  onUpdateSettings,
+  onUpdatePeriodPin,
+  onReplaceState,
+  onResetDemo,
+  onToast,
+}) => {
+  const { settings } = state;
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [pinCode, setPinCode] = useState(state.period.pinCode);
+  const [newTopic, setNewTopic] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const allTopics = Array.from(
+    new Set([
+      ...ALL_QUOTE_CATEGORIES,
+      ...BONUS_QUOTE_CATEGORIES,
+      ...(settings.customCategories ?? []),
+    ])
+  );
+
+  const toggleCategory = (cat: string) => {
+    const exists = settings.followedCategories.includes(cat);
+    const next = exists
+      ? settings.followedCategories.filter((c) => c !== cat)
+      : [...settings.followedCategories, cat];
+    if (next.length === 0) {
+      onToast('Keep at least 1 topic followed 🌸');
+      return;
+    }
+    onUpdateSettings({ followedCategories: next });
+  };
+
+  const handleAddTopic = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newTopic.trim();
+    if (!clean) return;
+    const custom = settings.customCategories ?? [];
+    onUpdateSettings({
+      customCategories: custom.includes(clean) ? custom : [...custom, clean],
+      followedCategories: settings.followedCategories.includes(clean)
+        ? settings.followedCategories
+        : [...settings.followedCategories, clean],
+    });
+    setNewTopic('');
+    onToast(`Added topic "${clean}" ✨`);
+  };
+
+  const handleGitHubPush = async () => {
+    setSyncBusy(true);
+    const res = await pushToGitHubGist(
+      settings.githubSync.token,
+      settings.githubSync.gistId,
+      state
+    );
+    setSyncBusy(false);
+    if (res.ok && res.gistId) {
+      onUpdateSettings({
+        githubSync: {
+          ...settings.githubSync,
+          gistId: res.gistId,
+          lastSyncedAt: new Date().toLocaleString(),
+        },
+      });
+    }
+    onToast(res.message);
+  };
+
+  const handleGitHubPull = async () => {
+    setSyncBusy(true);
+    const res = await pullFromGitHubGist(
+      settings.githubSync.token,
+      settings.githubSync.gistId
+    );
+    setSyncBusy(false);
+    if (res.ok && res.data) {
+      // Preserve current token & gistId
+      onReplaceState({
+        ...res.data,
+        settings: {
+          ...res.data.settings,
+          githubSync: {
+            ...settings.githubSync,
+            lastSyncedAt: new Date().toLocaleString(),
+          },
+        },
+      });
+    }
+    onToast(res.message);
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bloomspace-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast('Backup JSON exported 📦');
+  };
+
+  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as AppState;
+        if (parsed && parsed.habits && parsed.settings) {
+          onReplaceState(parsed);
+          onToast('Backup restored successfully ✨');
+        } else {
+          onToast('Invalid BloomSpace backup file');
+        }
+      } catch {
+        onToast('Could not parse JSON file');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleEnableBrowserNotifs = async () => {
+    if (!('Notification' in window)) {
+      onToast('Browser notifications not supported here');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    onUpdateSettings({ notificationsEnabled: perm === 'granted' });
+    onToast(perm === 'granted' ? 'Notifications enabled 🔔' : 'Notification permission declined');
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Profile Card */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <User size={16} style={{ color: 'var(--accent-primary)' }} /> My Profile
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '64px 1fr', gap: 8 }}>
+          <input
+            className="input-field"
+            style={{ textAlign: 'center', fontSize: '1.3rem' }}
+            maxLength={4}
+            value={settings.profile.avatarEmoji}
+            onChange={(e) =>
+              onUpdateSettings({
+                profile: { ...settings.profile, avatarEmoji: e.target.value },
+              })
+            }
+          />
+          <input
+            className="input-field"
+            placeholder="Your Name"
+            value={settings.profile.name}
+            onChange={(e) =>
+              onUpdateSettings({
+                profile: { ...settings.profile, name: e.target.value },
+              })
+            }
+          />
+        </div>
+        <input
+          className="input-field"
+          placeholder="Personal Affirmation / Tagline"
+          value={settings.profile.tagline}
+          onChange={(e) =>
+            onUpdateSettings({
+              profile: { ...settings.profile, tagline: e.target.value },
+            })
+          }
+        />
+      </div>
+
+      {/* Aesthetic Themes */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Palette size={16} style={{ color: 'var(--accent-primary)' }} /> Aesthetic Themes
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {THEME_CARDS.map((t) => {
+            const active = settings.theme === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() =>
+                  onUpdateSettings({
+                    theme: t.id,
+                    darkMode: t.id === 'midnight-dark' ? true : false,
+                  })
+                }
+                style={{
+                  border: active ? '2px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
+                  background: 'var(--bg-surface-soft)',
+                  borderRadius: 14,
+                  padding: '10px 10px',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <div style={{ display: 'flex', gap: 5, marginBottom: 6 }}>
+                  {t.swatches.map((hex, i) => (
+                    <span
+                      key={i}
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        background: hex,
+                        border: '1px solid rgba(0,0,0,0.1)',
+                      }}
+                    />
+                  ))}
+                </div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700 }}>{t.name}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Font Picker */}
+        <div style={{ fontWeight: 700, fontSize: '0.82rem', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Type size={14} /> Font Style
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {FONT_OPTIONS.map((f) => (
+            <button
+              key={f.id}
+              className={`pill-chip ${settings.font === f.id ? 'active' : ''}`}
+              onClick={() => onUpdateSettings({ font: f.id })}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Followed Quote Topics */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>Bloom Quotes Topics (Unlimited)</div>
+        <form onSubmit={handleAddTopic} style={{ display: 'flex', gap: 6 }}>
+          <input
+            className="input-field"
+            style={{ padding: '8px 10px', fontSize: '0.82rem' }}
+            placeholder="Add any custom topic you like..."
+            value={newTopic}
+            onChange={(e) => setNewTopic(e.target.value)}
+          />
+          <button type="submit" className="btn-primary" style={{ padding: '8px 12px', fontSize: '0.78rem' }}>
+            <Plus size={14} /> Add
+          </button>
+        </form>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {allTopics.map((cat) => {
+            const on = settings.followedCategories.includes(cat);
+            return (
+              <button
+                key={cat}
+                className={`pill-chip ${on ? 'active' : ''}`}
+                onClick={() => toggleCategory(cat)}
+              >
+                {on ? '✓ ' : '+ '}
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* GitHub Cloud Sync (Private Gist Storage) */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Github size={17} /> GitHub Cloud Sync (Private Gist)
+        </div>
+        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+          Store your habits, calendar & cycle data privately in your own GitHub account! Create a GitHub Personal Access Token (classic) with only the <b>gist</b> scope and paste it below.
+        </p>
+        <input
+          type="password"
+          className="input-field"
+          placeholder="GitHub Personal Access Token (ghp_...)"
+          value={settings.githubSync.token}
+          onChange={(e) =>
+            onUpdateSettings({
+              githubSync: { ...settings.githubSync, token: e.target.value },
+            })
+          }
+        />
+        <input
+          className="input-field"
+          placeholder="Gist ID (auto-created on first Push)"
+          value={settings.githubSync.gistId}
+          onChange={(e) =>
+            onUpdateSettings({
+              githubSync: { ...settings.githubSync, gistId: e.target.value },
+            })
+          }
+        />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <button className="btn-primary" disabled={syncBusy} onClick={handleGitHubPush} style={{ fontSize: '0.8rem' }}>
+            <CloudUpload size={15} /> {syncBusy ? 'Syncing...' : 'Push to GitHub'}
+          </button>
+          <button className="btn-soft" disabled={syncBusy} onClick={handleGitHubPull} style={{ fontSize: '0.8rem' }}>
+            <CloudDownload size={15} /> Restore
+          </button>
+        </div>
+        {settings.githubSync.lastSyncedAt && (
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+            Last synced: {settings.githubSync.lastSyncedAt}
+          </div>
+        )}
+      </div>
+
+      {/* Privacy PIN & Local Backups */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Lock size={16} style={{ color: 'var(--accent-primary)' }} /> Privacy & Backup
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ fontSize: '0.82rem' }}>
+            <b>Period Tracker PIN Lock</b>
+            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Require 4-digit PIN to open Cycle tab</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={state.period.pinEnabled}
+            onChange={(e) => {
+              onUpdatePeriodPin(e.target.checked, pinCode || '1234');
+              onToast(e.target.checked ? 'Period PIN lock enabled 🔒' : 'Period PIN lock disabled');
+            }}
+            style={{ width: 20, height: 20 }}
+          />
+        </div>
+
+        {state.period.pinEnabled && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <input
+              className="input-field"
+              maxLength={4}
+              value={pinCode}
+              onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
+              placeholder="4-digit PIN"
+            />
+            <button
+              className="btn-soft"
+              onClick={() => {
+                if (pinCode.length === 4) {
+                  onUpdatePeriodPin(true, pinCode);
+                  onToast('PIN updated 🔒');
+                } else {
+                  onToast('Enter exactly 4 digits');
+                }
+              }}
+            >
+              Save PIN
+            </button>
+          </div>
+        )}
+
+        <button className="btn-soft" onClick={handleEnableBrowserNotifs}>
+          <Bell size={15} /> {settings.notificationsEnabled ? 'Browser Reminders Enabled' : 'Enable Browser Reminders'}
+        </button>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <button className="btn-soft" onClick={handleExportJson}>
+            <Download size={14} /> Export JSON
+          </button>
+          <button className="btn-soft" onClick={() => fileInputRef.current?.click()}>
+            <Upload size={14} /> Import JSON
+          </button>
+          <input ref={fileInputRef} type="file" accept="application/json" style={{ display: 'none' }} onChange={handleImportJson} />
+        </div>
+
+        <button
+          className="btn-soft"
+          style={{ color: '#d93838' }}
+          onClick={() => {
+            onResetDemo();
+            onToast('Reset to fresh starter data 🌸');
+          }}
+        >
+          <RotateCcw size={14} /> Reset Demo Data
+        </button>
+      </div>
+    </div>
+  );
+};

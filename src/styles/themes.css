@@ -1,0 +1,140 @@
+:root {
+  /* Default: Misty Blue & Blush — airy, luminous, editorial */
+  --bg-app: #dfeaf0;
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #f3f7fa;
+  --bg-nav: rgba(255, 255, 255, 0.84);
+  --bg-pill: #ffffff;
+  --bg-pill-hover: #f7fafc;
+  --bg-chip: rgba(255, 255, 255, 0.78);
+  --bg-chip-active: #1f2d3a;
+
+  --text-primary: #182532;
+  --text-secondary: #53687a;
+  --text-muted: #8699a8;
+  --text-on-accent: #ffffff;
+  --text-nav: #7c90a0;
+  --text-nav-active: #182532;
+
+  --accent-primary: #e4729d;
+  --accent-secondary: #68b2e8;
+  --accent-soft: #fcebf2;
+  --accent-ring: #667eea;
+
+  --status-done: #10b981;
+  --status-skip: #3b82f6;
+  --status-missed: #f43f5e;
+
+  --heat-0: #eef3f6;
+  --heat-1: #f9d4e3;
+  --heat-2: #ef9bbd;
+  --heat-3: #d95b8f;
+
+  --border-subtle: rgba(24, 37, 50, 0.08);
+  --shadow-card: 0 12px 32px rgba(28, 48, 66, 0.09);
+  --shadow-soft: 0 4px 14px rgba(28, 48, 66, 0.06);
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Playfair Display', Georgia, serif;
+}
+
+/* Lavender & Warm Ivory */
+[data-theme='lavender-ivory'] {
+  --bg-app: #eee9f6;
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #f7f4fc;
+  --bg-nav: rgba(255, 255, 255, 0.86);
+  --bg-pill: #ffffff;
+  --bg-pill-hover: #faf8fe;
+  --bg-chip: rgba(255, 255, 255, 0.8);
+  --bg-chip-active: #2e2440;
+
+  --text-primary: #251d34;
+  --text-secondary: #625578;
+  --text-muted: #9387a8;
+  --text-nav: #887c9e;
+  --text-nav-active: #251d34;
+
+  --accent-primary: #c973a5;
+  --accent-secondary: #987ed4;
+  --accent-soft: #f7eaf2;
+  --accent-ring: #8b6cd6;
+
+  --heat-0: #f3effa;
+  --heat-1: #dfd1f5;
+  --heat-2: #b99ce8;
+  --heat-3: #8a63d2;
+}
+
+/* Matcha Sage & Warm Linen */
+[data-theme='matcha-cream'] {
+  --bg-app: #e7efe7;
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #f3f7f2;
+  --bg-nav: rgba(255, 255, 255, 0.86);
+  --bg-pill: #ffffff;
+  --bg-pill-hover: #f8fbf7;
+  --bg-chip: rgba(255, 255, 255, 0.82);
+  --bg-chip-active: #1f3324;
+
+  --text-primary: #1c2e21;
+  --text-secondary: #536b59;
+  --text-muted: #849a89;
+  --text-nav: #7c9281;
+  --text-nav-active: #1c2e21;
+
+  --accent-primary: #d97a6e;
+  --accent-secondary: #58a371;
+  --accent-soft: #fbedea;
+  --accent-ring: #58a371;
+
+  --heat-0: #eff4ee;
+  --heat-1: #f5d4cd;
+  --heat-2: #e79e90;
+  --heat-3: #cf6b5d;
+}
+
+/* Midnight Dark Theme OR Dark Mode Toggle */
+[data-theme='midnight-dark'],
+[data-dark='true'] {
+  --bg-app: #101620;
+  --bg-surface: #18212f;
+  --bg-surface-soft: #202b3d;
+  --bg-nav: rgba(20, 27, 39, 0.9);
+  --bg-pill: #18212f;
+  --bg-pill-hover: #1f2b3d;
+  --bg-chip: rgba(32, 43, 61, 0.9);
+  --bg-chip-active: #e4729d;
+
+  --text-primary: #eef4fa;
+  --text-secondary: #a4b5c8;
+  --text-muted: #6f8299;
+  --text-on-accent: #ffffff;
+  --text-nav: #75899f;
+  --text-nav-active: #f4f8fc;
+
+  --accent-primary: #f084ad;
+  --accent-secondary: #68b8ef;
+  --accent-soft: rgba(240, 132, 173, 0.16);
+  --accent-ring: #8ea2ff;
+
+  --heat-0: #222e42;
+  --heat-1: #5a3452;
+  --heat-2: #a84e7c;
+  --heat-3: #f084ad;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --shadow-card: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --shadow-soft: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+
+[data-font='dm-sans'] {
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font='quicksand'] {
+  --font-body: 'Quicksand', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font='jakarta'] {
+  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
