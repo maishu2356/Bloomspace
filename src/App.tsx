@@ -30,8 +30,8 @@ import { SettingsPage } from './pages/SettingsPage';
 import { OnboardingModal } from './components/OnboardingModal';
 import { syncUserToSupabase } from './utils/supabaseClient';
 
-const STORAGE_KEY = 'bloomspace_state_v1';
-const ONBOARDING_KEY = 'bloomspace_onboarded_v1';
+const STORAGE_KEY = 'bloomspace_state_v2';
+const ONBOARDING_KEY = 'bloomspace_onboarded_v2';
 
 const PAGE_TITLES: Record<PageId, string> = {
   quotes: '',

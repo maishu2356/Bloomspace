@@ -490,7 +490,9 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
         }}
       >
         <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-          {cycleData.daysLate > 0
+          {!cycleData.latest
+            ? 'Cycle Tracker'
+            : cycleData.daysLate > 0
             ? 'Late for'
             : cycleData.isPeriodNow
             ? 'Period'
@@ -498,21 +500,25 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
         </div>
         <div
           style={{
-            fontSize: '2.35rem',
+            fontSize: !cycleData.latest ? '1.55rem' : '2.35rem',
             fontWeight: 800,
             letterSpacing: '-0.02em',
             margin: '4px 0 4px',
             color: 'var(--text-primary)',
           }}
         >
-          {cycleData.daysLate > 0
+          {!cycleData.latest
+            ? 'Log your last period'
+            : cycleData.daysLate > 0
             ? `${cycleData.daysLate} days`
             : cycleData.isPeriodNow
             ? `Day ${cycleData.currentCycleDay}`
             : `${cycleData.daysUntilNext} days`}
         </div>
         <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginBottom: 20 }}>
-          {cycleData.daysLate > 0
+          {!cycleData.latest
+            ? 'Tap Log period below to start tracking your exact cycle'
+            : cycleData.daysLate > 0
             ? `Current cycle: Day ${cycleData.currentCycleDay}`
             : cycleData.inFertile
             ? 'Fertile window · High chance'

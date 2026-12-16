@@ -59,10 +59,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onSaveProfile,
   onComplete,
 }) => {
-  // Step 0 = Quick Profile Setup; Steps 1..4 = App Guide Slides
   const [step, setStep] = useState(0);
-  const [name, setName] = useState(initialName === 'Aishwarya' ? '' : initialName);
-  const [gender, setGender] = useState<'female' | 'male' | 'other'>(initialGender);
+  const [name, setName] = useState(initialName || '');
+  const [gender, setGender] = useState<'female' | 'male' | 'other' | ''>(initialGender || '');
   const [email, setEmail] = useState(initialEmail);
 
   const isProfileStep = step === 0;
@@ -71,8 +70,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const handleProfileContinue = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name.trim() || !gender) return;
     onSaveProfile({
-      name: name.trim() || 'Friend',
+      name: name.trim(),
       gender,
       email: email.trim() || undefined,
     });
@@ -123,23 +123,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           >
             <Sparkles size={12} /> {isProfileStep ? 'Welcome to BloomSpace' : currentSlide!.badge}
           </span>
-          <button
-            onClick={onComplete}
-            style={{
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--text-muted)',
-              fontSize: '0.76rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 3,
-              fontFamily: 'inherit',
-            }}
-          >
-            Skip <X size={14} />
-          </button>
+          {!isProfileStep && (
+            <button
+              onClick={onComplete}
+              style={{
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--text-muted)',
+                fontSize: '0.76rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                fontFamily: 'inherit',
+              }}
+            >
+              Skip <X size={14} />
+            </button>
+          )}
         </div>
 
         {isProfileStep ? (
@@ -167,10 +169,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
 
             <div>
-              <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Your Name</label>
+              <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Your Name *</label>
               <input
                 className="input-field"
-                placeholder="e.g., Aishwarya"
+                placeholder="Enter your name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -180,7 +182,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
             <div>
               <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                Gender (customizes Cycle Tracker tab)
+                Gender * (customizes Cycle Tracker tab)
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 5 }}>
                 {(
@@ -217,7 +219,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               />
             </div>
 
-            <button type="submit" className="btn-primary" style={{ marginTop: 2 }}>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={!name.trim() || !gender}
+              style={{ marginTop: 2, opacity: !name.trim() || !gender ? 0.5 : 1 }}
+            >
               Continue <ChevronRight size={16} />
             </button>
           </form>
