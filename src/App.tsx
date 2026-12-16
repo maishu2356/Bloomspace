@@ -28,6 +28,7 @@ import { StudyRoomPage } from './pages/StudyRoomPage';
 import { PeriodTrackerPage } from './pages/PeriodTrackerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OnboardingModal } from './components/OnboardingModal';
+import { syncUserToSupabase } from './utils/supabaseClient';
 
 const STORAGE_KEY = 'bloomspace_state_v1';
 const ONBOARDING_KEY = 'bloomspace_onboarded_v1';
@@ -91,6 +92,18 @@ export const App: React.FC = () => {
       // ignore storage quota errors
     }
   }, [state]);
+
+  // Update user's last_seen_at in Supabase when returning to the app
+  useEffect(() => {
+    if (!showOnboarding) {
+      syncUserToSupabase({
+        name: state.settings.profile.name,
+        gender: state.settings.profile.gender,
+        email: state.settings.profile.email,
+        theme: state.settings.theme,
+      });
+    }
+  }, []);
 
   const triggerToast = (msg: string) => {
     setToast(msg);
@@ -657,6 +670,12 @@ export const App: React.FC = () => {
                   gender: info.gender,
                   email: info.email,
                 },
+              });
+              syncUserToSupabase({
+                name: info.name,
+                gender: info.gender,
+                email: info.email,
+                theme: state.settings.theme,
               });
               if (info.gender === 'male' && page === 'period') {
                 setPage('quotes');
