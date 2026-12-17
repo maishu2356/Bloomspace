@@ -299,10 +299,10 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* Brand Row (matches 'quotz' colorful serif style from Image 1) */}
+      {/* Brand Row */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-          <div style={{ fontFamily: 'var(--font-display)', fontSize: '2.05rem', fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1 }}>
             {LOGO_LETTERS.map((l, idx) => (
               <span key={idx} style={{ color: l.color }}>
                 {l.ch}
@@ -310,7 +310,7 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
             ))}
           </div>
           <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-            Bloom scrolling
+            Daily Motivation · Bloom scrolling ✨
           </span>
         </div>
 
@@ -344,7 +344,7 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
             }}
           >
             {tab === 'All'
-              ? '✨ For You'
+              ? '✨ Daily Motivation'
               : tab === 'Liked'
               ? `❤️ Liked (${state.likedQuoteIds.length})`
               : tab === 'Saved'
@@ -606,10 +606,25 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
                               display: 'inline-block',
                             }}
                           />
-                          {quote.kind === 'reminder' ? 'REMINDERS' : quote.category.toUpperCase()}
+                          {quote.kind === 'reminder' ? 'DAILY REMINDER' : `${quote.category.toUpperCase()} QUOTE`}
                         </span>
-                        <span>{quote.kind === 'reminder' ? '10m ago' : 'BloomSpace'}</span>
+                        <span>{quote.kind === 'reminder' ? 'Just now' : 'Daily Bloom'}</span>
                       </div>
+
+                      {quote.kind === 'quote' && (
+                        <div
+                          style={{
+                            fontFamily: 'var(--font-display)',
+                            fontSize: '2.1rem',
+                            lineHeight: 0.7,
+                            color: quote.accentColor,
+                            opacity: 0.5,
+                            marginBottom: 4,
+                          }}
+                        >
+                          &ldquo;
+                        </div>
+                      )}
 
                       <p
                         style={{
