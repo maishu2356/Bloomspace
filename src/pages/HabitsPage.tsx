@@ -37,6 +37,7 @@ interface HabitsPageProps {
   onAddHabit: (habit: Habit) => void;
   onUpdateHabit: (habitId: string, patch: Partial<Habit>) => void;
   onDeleteHabit: (habitId: string) => void;
+  onUpdateHabitCategories: (categories: string[]) => void;
   onToast: (msg: string) => void;
 }
 
@@ -55,8 +56,7 @@ const DAY_BUTTONS = [
   { label: 'Su', val: 0 },
 ];
 
-const DEFAULT_HABIT_CATEGORIES = [
-  'All',
+const DEFAULT_HABIT_TABS = [
   'morning',
   'study',
   'fitness',
@@ -121,6 +121,7 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   onAddHabit,
   onUpdateHabit,
   onDeleteHabit,
+  onUpdateHabitCategories,
   onToast,
 }) => {
   const todayKey = getTodayKey();
@@ -131,7 +132,6 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   const [calMonth, setCalMonth] = useState(() => parseDateKey(todayKey).getMonth());
   const [ritualFilter, setRitualFilter] = useState<'all' | 'weekday' | 'weekend'>('all');
   const [activeCategory, setActiveCategory] = useState<string>('All');
-  const [customHabitCategories, setCustomHabitCategories] = useState<string[]>([]);
   const [showQuickAddCat, setShowQuickAddCat] = useState(false);
   const [quickCatInput, setQuickCatInput] = useState('');
   const [expandedHabitId, setExpandedHabitId] = useState<string | null>(null);
@@ -176,10 +176,37 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   const activeHabits = useMemo(() => state.habits.filter((h) => !h.archived), [state.habits]);
   const archivedHabits = useMemo(() => state.habits.filter((h) => h.archived), [state.habits]);
 
-  const availableCategories = useMemo(() => {
-    const fromHabits = activeHabits.map((h) => h.category);
-    return Array.from(new Set([...DEFAULT_HABIT_CATEGORIES, ...customHabitCategories, ...fromHabits]));
-  }, [activeHabits, customHabitCategories]);
+  const habitTabs = useMemo(() => {
+    if (state.settings.habitCategories && state.settings.habitCategories.length > 0) {
+      return state.settings.habitCategories;
+    }
+    return DEFAULT_HABIT_TABS;
+  }, [state.settings.habitCategories]);
+
+  const availableCategories = useMemo(() => ['All', ...habitTabs], [habitTabs]);
+
+  const handleAddHabitTab = (raw: string) => {
+    const clean = raw.trim().toLowerCase();
+    if (!clean || clean === 'all') return;
+    if (!habitTabs.includes(clean)) {
+      onUpdateHabitCategories([...habitTabs, clean]);
+    }
+    setActiveCategory(clean);
+    setCategory(clean);
+    onToast(`Tab "${formatCatLabel(clean)}" added ✨`);
+  };
+
+  const handleDeleteHabitTab = (tab: string) => {
+    if (habitTabs.length <= 1) {
+      onToast('Keep at least 1 tab 🌸');
+      return;
+    }
+    const next = habitTabs.filter((c) => c !== tab);
+    onUpdateHabitCategories(next);
+    if (activeCategory === tab) setActiveCategory('All');
+    if (category === tab) setCategory(next[0]);
+    onToast(`Removed "${formatCatLabel(tab)}"`);
+  };
 
   // Compute soft pastel ring style for a given date
   const getDayRingStyle = (dateKey: string) => {
@@ -303,7 +330,10 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   const handleCreateHabit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const finalCat = customCategoryInput.trim() || category;
+    const finalCat = customCategoryInput.trim().toLowerCase() || category;
+    if (customCategoryInput.trim() && !habitTabs.includes(finalCat)) {
+      onUpdateHabitCategories([...habitTabs, finalCat]);
+    }
     onAddHabit({
       id: 'h-' + Date.now(),
       title: title.trim(),
@@ -917,20 +947,57 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
       {/* TODAY VIEW */}
       {view === 'today' && (
         <>
-          {/* Category Filter Bar + Quick Add Custom Category */}
+          {/* Category Filter Bar + Add / Delete Custom Tabs */}
           <div className="h-scroll" style={{ alignItems: 'center' }}>
-            {availableCategories.map((cat) => (
-              <button
-                key={cat}
-                className={`pill-chip ${activeCategory === cat ? 'active' : ''}`}
-                style={{ padding: '5px 12px', fontSize: '0.74rem' }}
-                onClick={() => setActiveCategory(cat)}
-              >
-                {formatCatLabel(cat)}
-              </button>
-            ))}
+            {availableCategories.map((cat) => {
+              const isAll = cat === 'All';
+              const isActive = activeCategory === cat;
+              return (
+                <div
+                  key={cat}
+                  className={`pill-chip ${isActive ? 'active' : ''}`}
+                  style={{
+                    padding: isAll ? '5px 12px' : '4px 7px 4px 11px',
+                    fontSize: '0.74rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                  onClick={() => setActiveCategory(cat)}
+                >
+                  <span>{formatCatLabel(cat)}</span>
+                  {!isAll && habitTabs.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${formatCatLabel(cat)} tab`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteHabitTab(cat);
+                      }}
+                      style={{
+                        border: 'none',
+                        background: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.14)',
+                        color: 'inherit',
+                        width: 15,
+                        height: 15,
+                        borderRadius: '50%',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: 0,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <X size={9} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
             <button
-              title="Add custom category"
+              title="Add custom tab"
               className="pill-chip"
               style={{
                 padding: '4px 10px',
@@ -940,6 +1007,7 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 3,
+                flexShrink: 0,
               }}
               onClick={() => setShowQuickAddCat((s) => !s)}
             >
@@ -948,31 +1016,51 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
           </div>
 
           {showQuickAddCat && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const clean = quickCatInput.trim().toLowerCase();
-                if (!clean) return;
-                setCustomHabitCategories((p) => (p.includes(clean) ? p : [...p, clean]));
-                setActiveCategory(clean);
-                setCategory(clean);
-                setQuickCatInput('');
-                setShowQuickAddCat(false);
-                onToast(`Category "${formatCatLabel(clean)}" added ✨`);
-              }}
-              style={{ display: 'flex', gap: 6 }}
-            >
-              <input
-                className="input-field"
-                style={{ padding: '7px 10px', fontSize: '0.78rem' }}
-                placeholder="New category (e.g., Reading, Skincare, Coding)..."
-                value={quickCatInput}
-                onChange={(e) => setQuickCatInput(e.target.value)}
-              />
-              <button type="submit" className="btn-primary" style={{ padding: '7px 12px', fontSize: '0.76rem' }}>
-                Add
-              </button>
-            </form>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!quickCatInput.trim()) return;
+                  handleAddHabitTab(quickCatInput);
+                  setQuickCatInput('');
+                }}
+                style={{ display: 'flex', gap: 6 }}
+              >
+                <input
+                  className="input-field"
+                  style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                  placeholder="New tab (e.g., Reading, Skincare, Coding)..."
+                  value={quickCatInput}
+                  onChange={(e) => setQuickCatInput(e.target.value)}
+                />
+                <button type="submit" className="btn-primary" style={{ padding: '7px 12px', fontSize: '0.76rem' }}>
+                  Add
+                </button>
+              </form>
+              {DEFAULT_HABIT_TABS.some((d) => !habitTabs.includes(d)) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const merged = Array.from(new Set([...DEFAULT_HABIT_TABS, ...habitTabs]));
+                    onUpdateHabitCategories(merged);
+                    onToast('Default tabs restored ✨');
+                  }}
+                  style={{
+                    alignSelf: 'flex-start',
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--accent-primary)',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: 0,
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  ↺ Restore default tabs
+                </button>
+              )}
+            </div>
           )}
 
           {/* Daily Progress Hero Card + Quick Actions */}

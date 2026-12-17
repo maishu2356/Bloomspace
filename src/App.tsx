@@ -709,6 +709,7 @@ export const App: React.FC = () => {
               onAddHabit={handleAddHabit}
               onUpdateHabit={handleUpdateHabit}
               onDeleteHabit={handleDeleteHabit}
+              onUpdateHabitCategories={(habitCategories) => updateSettings({ habitCategories })}
               onToast={triggerToast}
             />
           )}

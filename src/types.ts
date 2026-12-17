@@ -166,6 +166,7 @@ export interface AppSettings {
   followedCategories: string[];
   customCategories?: string[];
   calendarTypes?: CalendarTypeSpec[];
+  habitCategories?: string[];
   notificationsEnabled: boolean;
   profile: UserProfile;
   githubSync: GitHubSyncConfig;
