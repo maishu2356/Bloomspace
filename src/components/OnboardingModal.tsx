@@ -1,11 +1,19 @@
 import React, { useState } from 'react';
-import { Check, ChevronRight, Sparkles, User, X } from 'lucide-react';
+import { Check, ChevronRight, Cloud, Lock, Mail, Sparkles, User, X } from 'lucide-react';
+import { loadCloudState, signInWithCloud, signUpWithCloud } from '../utils/supabaseClient';
+import { AppState } from '../types';
 
 interface OnboardingModalProps {
   initialName: string;
   initialGender?: 'female' | 'male' | 'other';
   initialEmail?: string;
-  onSaveProfile: (info: { name: string; gender: 'female' | 'male' | 'other'; email?: string }) => void;
+  onSaveProfile: (info: {
+    name: string;
+    gender: 'female' | 'male' | 'other';
+    email?: string;
+    cloudUserId?: string;
+  }) => void;
+  onRestoreCloudState: (restored: AppState, cloudUserId: string, email?: string) => void;
   onComplete: () => void;
 }
 
@@ -41,42 +49,107 @@ const SLIDES = [
     ],
   },
   {
-    emoji: '📅',
-    badge: 'Calendar, Wellness & Sync',
-    title: 'Private & Always With You',
+    emoji: '☁️',
+    badge: 'Cloud Sync & Privacy',
+    title: 'Safe Even If You Switch Phones',
     points: [
-      'Add course timelines, repeating events & goals in Calendar',
-      'Track cycle & wellness patterns privately (with optional PIN)',
-      'Switch themes or back up to GitHub anytime in Settings',
+      'Your habits, calendar, study stats & cycle logs sync automatically to your private cloud account',
+      'Sign in on any phone or browser to restore everything instantly',
+      'Optional 4-digit PIN lock & aesthetic themes live in Settings',
     ],
   },
 ];
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   initialName,
-  initialGender = 'female',
+  initialGender,
   initialEmail = '',
   onSaveProfile,
+  onRestoreCloudState,
   onComplete,
 }) => {
+  // Step 0 = Mandatory Account / Profile Setup; Steps 1..4 = App Guide Slides
   const [step, setStep] = useState(0);
+  const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup');
   const [name, setName] = useState(initialName || '');
   const [gender, setGender] = useState<'female' | 'male' | 'other' | ''>(initialGender || '');
   const [email, setEmail] = useState(initialEmail);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
 
   const isProfileStep = step === 0;
   const currentSlide = !isProfileStep ? SLIDES[step - 1] : null;
   const isLast = step === SLIDES.length;
 
-  const handleProfileContinue = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !gender) return;
-    onSaveProfile({
-      name: name.trim(),
-      gender,
-      email: email.trim() || undefined,
-    });
-    setStep(1);
+    setAuthError(null);
+    setAuthInfo(null);
+
+    if (authMode === 'signup') {
+      if (!name.trim() || !gender || !email.trim() || password.length < 6) {
+        setAuthError('Please fill in your name, gender, email, and a password (6+ characters).');
+        return;
+      }
+      setBusy(true);
+      const res = await signUpWithCloud({
+        email: email.trim(),
+        password,
+        name: name.trim(),
+        gender,
+      });
+      setBusy(false);
+
+      if (!res.ok) {
+        setAuthError(res.message);
+        return;
+      }
+
+      if (res.needsEmailConfirm) {
+        setAuthInfo(res.message);
+        setAuthMode('signin');
+        return;
+      }
+
+      onSaveProfile({
+        name: name.trim(),
+        gender,
+        email: res.email ?? email.trim(),
+        cloudUserId: res.userId,
+      });
+      setStep(1);
+    } else {
+      if (!email.trim() || !password) {
+        setAuthError('Enter your email and password to sign in.');
+        return;
+      }
+      setBusy(true);
+      const res = await signInWithCloud(email.trim(), password);
+      if (!res.ok || !res.userId) {
+        setBusy(false);
+        setAuthError(res.message);
+        return;
+      }
+
+      // Restore user's cloud data immediately if it exists!
+      const restored = await loadCloudState(res.userId);
+      setBusy(false);
+
+      if (restored) {
+        onRestoreCloudState(restored, res.userId, res.email);
+        onComplete();
+      } else {
+        onSaveProfile({
+          name: name.trim() || email.split('@')[0],
+          gender: gender || 'female',
+          email: res.email ?? email.trim(),
+          cloudUserId: res.userId,
+        });
+        setStep(1);
+      }
+    }
   };
 
   return (
@@ -85,12 +158,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         position: 'absolute',
         inset: 0,
         zIndex: 95,
-        background: 'rgba(12, 18, 28, 0.62)',
+        background: 'rgba(12, 18, 28, 0.66)',
         backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 18,
+        padding: 16,
         animation: 'fadeIn 0.2s ease',
       }}
     >
@@ -98,13 +171,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         className="card"
         style={{
           width: '100%',
-          maxWidth: 355,
+          maxWidth: 360,
+          maxHeight: '92%',
+          overflowY: 'auto',
           borderRadius: 28,
-          padding: '22px 20px 20px',
+          padding: '20px 18px 18px',
           boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 14,
+          gap: 13,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -145,14 +220,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
 
         {isProfileStep ? (
-          <form onSubmit={handleProfileContinue} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <form onSubmit={handleAuthSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ textAlign: 'center' }}>
               <div
                 style={{
-                  width: 54,
-                  height: 54,
-                  borderRadius: 18,
-                  margin: '0 auto 8px',
+                  width: 50,
+                  height: 50,
+                  borderRadius: 16,
+                  margin: '0 auto 7px',
                   background: 'var(--accent-soft)',
                   color: 'var(--accent-primary)',
                   display: 'flex',
@@ -160,54 +235,120 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   justifyContent: 'center',
                 }}
               >
-                <User size={26} />
+                {authMode === 'signup' ? <User size={24} /> : <Cloud size={24} />}
               </div>
-              <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800 }}>Let&apos;s personalize your space</h2>
-              <p style={{ margin: '4px 0 0', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                Takes 10 seconds to tailor BloomSpace to you.
+              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+                {authMode === 'signup' ? 'Create Your BloomSpace Account' : 'Welcome Back 🌸'}
+              </h2>
+              <p style={{ margin: '3px 0 0', fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
+                {authMode === 'signup'
+                  ? 'Protects & syncs your data even if you reinstall or switch phones.'
+                  : 'Sign in to restore your habits, calendar & cycle data.'}
               </p>
             </div>
 
-            <div>
-              <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Your Name *</label>
-              <input
-                className="input-field"
-                placeholder="Enter your name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                style={{ marginTop: 4 }}
-              />
+            {/* Mode Switcher: Create Account | Sign In */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 4,
+                padding: 3,
+                borderRadius: 12,
+                background: 'var(--bg-surface-soft)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setAuthError(null);
+                }}
+                style={{
+                  border: 'none',
+                  borderRadius: 9,
+                  padding: '7px 4px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  background: authMode === 'signup' ? 'var(--bg-surface)' : 'transparent',
+                  color: authMode === 'signup' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  boxShadow: authMode === 'signup' ? 'var(--shadow-soft)' : 'none',
+                }}
+              >
+                Create Account
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setAuthError(null);
+                }}
+                style={{
+                  border: 'none',
+                  borderRadius: 9,
+                  padding: '7px 4px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  background: authMode === 'signin' ? 'var(--bg-surface)' : 'transparent',
+                  color: authMode === 'signin' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  boxShadow: authMode === 'signin' ? 'var(--shadow-soft)' : 'none',
+                }}
+              >
+                Sign In
+              </button>
             </div>
 
-            <div>
-              <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                Gender * (customizes Cycle Tracker tab)
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 5 }}>
-                {(
-                  [
-                    ['female', 'Female'],
-                    ['male', 'Male'],
-                    ['other', 'Other'],
-                  ] as const
-                ).map(([val, lbl]) => (
-                  <button
-                    type="button"
-                    key={val}
-                    className={`pill-chip ${gender === val ? 'active' : ''}`}
-                    style={{ padding: '8px 4px', fontSize: '0.76rem', textAlign: 'center' }}
-                    onClick={() => setGender(val)}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {authMode === 'signup' && (
+              <>
+                <div>
+                  <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    Your Name *
+                  </label>
+                  <input
+                    className="input-field"
+                    placeholder="Enter your name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    style={{ marginTop: 3 }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    Gender * (customizes Cycle Tracker)
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 4 }}>
+                    {(
+                      [
+                        ['female', 'Female'],
+                        ['male', 'Male'],
+                        ['other', 'Other'],
+                      ] as const
+                    ).map(([val, lbl]) => (
+                      <button
+                        type="button"
+                        key={val}
+                        className={`pill-chip ${gender === val ? 'active' : ''}`}
+                        style={{ padding: '7px 4px', fontSize: '0.75rem', textAlign: 'center' }}
+                        onClick={() => setGender(val)}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
 
             <div>
-              <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                Email (optional)
+              <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Mail size={12} /> Email *
               </label>
               <input
                 type="email"
@@ -215,17 +356,51 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                style={{ marginTop: 4 }}
+                required
+                style={{ marginTop: 3 }}
               />
             </div>
+
+            <div>
+              <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Lock size={12} /> Password * (min 6 characters)
+              </label>
+              <input
+                type="password"
+                className="input-field"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={6}
+                required
+                style={{ marginTop: 3 }}
+              />
+            </div>
+
+            {authError && (
+              <div style={{ background: 'rgba(225, 29, 72, 0.1)', color: '#e11d48', padding: '8px 10px', borderRadius: 10, fontSize: '0.74rem', fontWeight: 600 }}>
+                {authError}
+              </div>
+            )}
+
+            {authInfo && (
+              <div style={{ background: 'rgba(16, 185, 129, 0.12)', color: '#059669', padding: '8px 10px', borderRadius: 10, fontSize: '0.74rem', fontWeight: 600 }}>
+                {authInfo}
+              </div>
+            )}
 
             <button
               type="submit"
               className="btn-primary"
-              disabled={!name.trim() || !gender}
-              style={{ marginTop: 2, opacity: !name.trim() || !gender ? 0.5 : 1 }}
+              disabled={busy}
+              style={{ marginTop: 2, opacity: busy ? 0.65 : 1 }}
             >
-              Continue <ChevronRight size={16} />
+              {busy
+                ? 'Please wait...'
+                : authMode === 'signup'
+                ? 'Create Account & Sync ☁️'
+                : 'Sign In & Restore Data ☁️'}
+              {!busy && <ChevronRight size={16} />}
             </button>
           </form>
         ) : (
@@ -309,7 +484,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn-soft" style={{ flex: 0.65 }} onClick={() => setStep((s) => s - 1)}>
+              <button className="btn-soft" style={{ flex: 0.65 }} onClick={() => setStep((s) => Math.max(1, s - 1))}>
                 Back
               </button>
               <button

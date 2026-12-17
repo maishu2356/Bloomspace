@@ -1,11 +1,13 @@
 import React, { useRef, useState } from 'react';
 import {
   Bell,
+  Cloud,
   CloudDownload,
   CloudUpload,
   Download,
   Github,
   Lock,
+  LogOut,
   Palette,
   Plus,
   RotateCcw,
@@ -19,6 +21,11 @@ import { pullFromGitHubGist, pushToGitHubGist } from '../utils/githubSync';
 
 interface SettingsPageProps {
   state: AppState;
+  cloudEmail: string | null;
+  cloudSyncStatus: 'idle' | 'syncing' | 'synced';
+  onManualCloudSync: () => void;
+  onSignOutCloud: () => void;
+  onOpenCloudAuth: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdatePeriodPin: (enabled: boolean, pinCode: string) => void;
   onReplaceState: (next: AppState) => void;
@@ -41,6 +48,11 @@ const FONT_OPTIONS: { id: FontId; label: string }[] = [
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   state,
+  cloudEmail,
+  cloudSyncStatus,
+  onManualCloudSync,
+  onSignOutCloud,
+  onOpenCloudAuth,
   onUpdateSettings,
   onUpdatePeriodPin,
   onReplaceState,
@@ -174,6 +186,45 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* BloomSpace Cloud Account Card */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 700, fontSize: '0.94rem', display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <Cloud size={17} style={{ color: 'var(--accent-primary)' }} /> Cloud Account & Auto-Sync
+          </span>
+          {cloudEmail && (
+            <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10b981' }}>
+              {cloudSyncStatus === 'syncing' ? 'Syncing...' : 'Synced ✓'}
+            </span>
+          )}
+        </div>
+
+        {cloudEmail ? (
+          <>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+              Signed in as <b>{cloudEmail}</b>. Your habits, calendar, study stats & cycle logs are backed up automatically—safe even if you reinstall or switch phones.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button className="btn-primary" style={{ fontSize: '0.78rem' }} onClick={onManualCloudSync}>
+                <CloudUpload size={14} /> Sync Now
+              </button>
+              <button className="btn-soft" style={{ fontSize: '0.78rem', color: '#e11d48' }} onClick={onSignOutCloud}>
+                <LogOut size={14} /> Sign Out
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+              Sign in or create a free account so your data stays protected across reinstalls and new phones.
+            </div>
+            <button className="btn-primary" style={{ fontSize: '0.8rem' }} onClick={onOpenCloudAuth}>
+              <Cloud size={15} /> Sign In / Create Account
+            </button>
+          </>
+        )}
+      </div>
+
       {/* Profile Card */}
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: 7 }}>

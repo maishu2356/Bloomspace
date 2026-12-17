@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AppSettings,
@@ -28,10 +28,16 @@ import { StudyRoomPage } from './pages/StudyRoomPage';
 import { PeriodTrackerPage } from './pages/PeriodTrackerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OnboardingModal } from './components/OnboardingModal';
-import { syncUserToSupabase } from './utils/supabaseClient';
+import {
+  loadCloudState,
+  saveCloudState,
+  signOutCloud,
+  supabase,
+  syncUserToSupabase,
+} from './utils/supabaseClient';
 
-const STORAGE_KEY = 'bloomspace_state_v2';
-const ONBOARDING_KEY = 'bloomspace_onboarded_v2';
+const STORAGE_KEY = 'bloomspace_state_v3';
+const ONBOARDING_KEY = 'bloomspace_onboarded_v3';
 
 const PAGE_TITLES: Record<PageId, string> = {
   quotes: '',
@@ -76,6 +82,12 @@ export const App: React.FC = () => {
     }
   });
 
+  const [cloudUserId, setCloudUserId] = useState<string | null>(null);
+  const [cloudEmail, setCloudEmail] = useState<string | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced'>('idle');
+  const syncTimerRef = useRef<number | null>(null);
+  const skipNextCloudPushRef = useRef<boolean>(false);
+
   const handleCompleteOnboarding = () => {
     setShowOnboarding(false);
     try {
@@ -91,19 +103,73 @@ export const App: React.FC = () => {
     } catch {
       // ignore storage quota errors
     }
-  }, [state]);
 
-  // Update user's last_seen_at in Supabase when returning to the app
-  useEffect(() => {
-    if (!showOnboarding) {
-      syncUserToSupabase({
-        name: state.settings.profile.name,
-        gender: state.settings.profile.gender,
-        email: state.settings.profile.email,
-        theme: state.settings.theme,
-      });
+    // Automatic debounced cloud sync whenever signed in
+    if (!cloudUserId) return;
+    if (skipNextCloudPushRef.current) {
+      skipNextCloudPushRef.current = false;
+      return;
     }
+    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    setCloudSyncStatus('syncing');
+    syncTimerRef.current = window.setTimeout(async () => {
+      const ok = await saveCloudState(cloudUserId, state);
+      setCloudSyncStatus(ok ? 'synced' : 'idle');
+    }, 1400);
+  }, [state, cloudUserId]);
+
+  // Restore Supabase Auth session & cloud data on app load
+  useEffect(() => {
+    let mounted = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!mounted) return;
+      const user = data.session?.user;
+      if (user) {
+        setCloudUserId(user.id);
+        setCloudEmail(user.email ?? null);
+        const restored = await loadCloudState(user.id);
+        if (restored && mounted) {
+          const customQuotes = (restored.quotes || []).filter((q) => q.isCustom);
+          skipNextCloudPushRef.current = true;
+          setState({
+            ...restored,
+            quotes: [...customQuotes, ...CURATED_QUOTES],
+          });
+          setCloudSyncStatus('synced');
+        }
+        syncUserToSupabase({
+          name: (user.user_metadata?.name as string) || state.settings.profile.name || 'User',
+          gender: (user.user_metadata?.gender as string) || state.settings.profile.gender,
+          email: user.email,
+          theme: state.settings.theme,
+        });
+      }
+    });
+    return () => {
+      mounted = false;
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    };
   }, []);
+
+  const handleManualCloudSync = async () => {
+    if (!cloudUserId) {
+      setShowOnboarding(true);
+      return;
+    }
+    setCloudSyncStatus('syncing');
+    const ok = await saveCloudState(cloudUserId, state);
+    setCloudSyncStatus(ok ? 'synced' : 'idle');
+    triggerToast(ok ? 'All data synced to cloud ☁️' : 'Cloud sync failed — check internet');
+  };
+
+  const handleSignOut = async () => {
+    await signOutCloud();
+    setCloudUserId(null);
+    setCloudEmail(null);
+    setCloudSyncStatus('idle');
+    setShowOnboarding(true);
+    triggerToast('Signed out cleanly');
+  };
 
   const triggerToast = (msg: string) => {
     setToast(msg);
@@ -490,6 +556,11 @@ export const App: React.FC = () => {
           {page === 'settings' && (
             <SettingsPage
               state={state}
+              cloudEmail={cloudEmail}
+              cloudSyncStatus={cloudSyncStatus}
+              onManualCloudSync={handleManualCloudSync}
+              onSignOutCloud={handleSignOut}
+              onOpenCloudAuth={() => setShowOnboarding(true)}
               onUpdateSettings={updateSettings}
               onUpdatePeriodPin={handleUpdatePeriodPin}
               onReplaceState={setState}
@@ -656,21 +727,33 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* First-Time Profile Setup & Onboarding Walkthrough */}
+        {/* First-Time Cloud Account Setup & Onboarding Walkthrough */}
         {showOnboarding && (
           <OnboardingModal
             initialName={state.settings.profile.name}
             initialGender={state.settings.profile.gender}
             initialEmail={state.settings.profile.email}
             onSaveProfile={(info) => {
-              updateSettings({
-                profile: {
-                  ...state.settings.profile,
-                  name: info.name,
-                  gender: info.gender,
-                  email: info.email,
+              const nextState: AppState = {
+                ...state,
+                settings: {
+                  ...state.settings,
+                  profile: {
+                    ...state.settings.profile,
+                    name: info.name,
+                    gender: info.gender,
+                    email: info.email,
+                  },
                 },
-              });
+              };
+              setState(nextState);
+              if (info.cloudUserId) {
+                setCloudUserId(info.cloudUserId);
+                setCloudEmail(info.email ?? null);
+                saveCloudState(info.cloudUserId, nextState).then((ok) => {
+                  if (ok) setCloudSyncStatus('synced');
+                });
+              }
               syncUserToSupabase({
                 name: info.name,
                 gender: info.gender,
@@ -680,6 +763,24 @@ export const App: React.FC = () => {
               if (info.gender === 'male' && page === 'period') {
                 setPage('quotes');
               }
+            }}
+            onRestoreCloudState={(restored, uid, email) => {
+              const customQuotes = (restored.quotes || []).filter((q) => q.isCustom);
+              skipNextCloudPushRef.current = true;
+              setCloudUserId(uid);
+              setCloudEmail(email ?? restored.settings?.profile?.email ?? null);
+              setCloudSyncStatus('synced');
+              setState({
+                ...restored,
+                quotes: [...customQuotes, ...CURATED_QUOTES],
+              });
+              syncUserToSupabase({
+                name: restored.settings?.profile?.name || 'User',
+                gender: restored.settings?.profile?.gender,
+                email: email ?? restored.settings?.profile?.email,
+                theme: restored.settings?.theme,
+              });
+              triggerToast('Welcome back! Cloud data restored ☁️');
             }}
             onComplete={handleCompleteOnboarding}
           />

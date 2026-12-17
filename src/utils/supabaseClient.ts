@@ -1,7 +1,12 @@
-const SUPABASE_URL = 'https://mfnwxrpynzdbdbjgcdus.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wh3XSwgv_ncnwsPsVG9k8g_WcJ_fOWe';
+import { createClient } from '@supabase/supabase-js';
+import { AppState } from '../types';
+
+export const SUPABASE_URL = 'https://mfnwxrpynzdbdbjgcdus.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wh3XSwgv_ncnwsPsVG9k8g_WcJ_fOWe';
 const DEVICE_ID_KEY = 'bloomspace_device_id_v1';
 const GEO_CACHE_KEY = 'bloomspace_geo_v1';
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 export function getOrCreateDeviceId(): string {
   try {
@@ -24,8 +29,6 @@ interface GeoInfo {
 
 async function detectApproximateLocation(): Promise<GeoInfo> {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown';
-
-  // Reuse cached location for this session/device so we don't spam free IP APIs
   try {
     const cached = sessionStorage.getItem(GEO_CACHE_KEY);
     if (cached) return JSON.parse(cached) as GeoInfo;
@@ -52,9 +55,8 @@ async function detectApproximateLocation(): Promise<GeoInfo> {
       }
     }
   } catch {
-    // fallback silently to timezone only
+    // ignore
   }
-
   return { city: null, country: null, timezone };
 }
 
@@ -66,21 +68,13 @@ export interface SupabaseUserPayload {
 }
 
 export async function syncUserToSupabase(user: SupabaseUserPayload): Promise<void> {
-  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) return;
-
   const deviceId = getOrCreateDeviceId();
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const geo = await detectApproximateLocation();
 
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/bloomspace_users?on_conflict=device_id`, {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_PUBLISHABLE_KEY,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
-      body: JSON.stringify({
+    await supabase.from('bloomspace_users').upsert(
+      {
         device_id: deviceId,
         name: user.name || 'Guest',
         gender: user.gender || 'unspecified',
@@ -91,9 +85,128 @@ export async function syncUserToSupabase(user: SupabaseUserPayload): Promise<voi
         country: geo.country,
         timezone: geo.timezone,
         last_seen_at: new Date().toISOString(),
-      }),
-    });
+      },
+      { onConflict: 'device_id' }
+    );
   } catch {
-    // Keep app 100% functional offline
+    // Keep app functional offline
+  }
+}
+
+export interface AuthResult {
+  ok: boolean;
+  userId?: string;
+  email?: string;
+  needsEmailConfirm?: boolean;
+  message: string;
+}
+
+export async function signUpWithCloud(params: {
+  email: string;
+  password: string;
+  name: string;
+  gender: string;
+}): Promise<AuthResult> {
+  const { data, error } = await supabase.auth.signUp({
+    email: params.email.trim(),
+    password: params.password,
+    options: {
+      data: {
+        name: params.name.trim(),
+        gender: params.gender,
+      },
+    },
+  });
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  const user = data.user;
+  if (!user) {
+    return { ok: false, message: 'Could not create account. Please try again.' };
+  }
+
+  // If email confirmation is enabled in Supabase, session will be null until confirmed
+  if (!data.session) {
+    return {
+      ok: true,
+      userId: user.id,
+      email: user.email,
+      needsEmailConfirm: true,
+      message: 'Account created! Please check your email to confirm, or sign in once confirmed.',
+    };
+  }
+
+  return {
+    ok: true,
+    userId: user.id,
+    email: user.email,
+    message: 'Account created & cloud sync enabled ☁️',
+  };
+}
+
+export async function signInWithCloud(email: string, password: string): Promise<AuthResult> {
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  return {
+    ok: true,
+    userId: data.user?.id,
+    email: data.user?.email,
+    message: 'Signed in! Restoring your BloomSpace data...',
+  };
+}
+
+export async function signOutCloud(): Promise<void> {
+  await supabase.auth.signOut();
+}
+
+export async function saveCloudState(userId: string, state: AppState): Promise<boolean> {
+  try {
+    // Strip GitHub personal token before saving to cloud for extra safety
+    const sanitized: AppState = {
+      ...state,
+      settings: {
+        ...state.settings,
+        githubSync: {
+          ...state.settings.githubSync,
+          token: '',
+        },
+      },
+    };
+
+    const { error } = await supabase.from('bloomspace_user_data').upsert(
+      {
+        user_id: userId,
+        app_state: sanitized,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadCloudState(userId: string): Promise<AppState | null> {
+  try {
+    const { data, error } = await supabase
+      .from('bloomspace_user_data')
+      .select('app_state')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error || !data?.app_state) return null;
+    return data.app_state as AppState;
+  } catch {
+    return null;
   }
 }
