@@ -102,6 +102,36 @@ export const App: React.FC = () => {
     page: PageId;
     time: string;
   } | null>(null);
+  const [dismissedAlignedKeys, setDismissedAlignedKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`bloom_dismissed_aligned_${getTodayKey()}`);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const dismissAlignedKey = (key: string) => {
+    setDismissedAlignedKeys((prev) => {
+      const next = prev.includes(key) ? prev : [...prev, key];
+      try {
+        localStorage.setItem(`bloom_dismissed_aligned_${getTodayKey()}`, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+  const dismissAllAligned = (keys: string[]) => {
+    setDismissedAlignedKeys((prev) => {
+      const next = Array.from(new Set([...prev, ...keys]));
+      try {
+        localStorage.setItem(`bloom_dismissed_aligned_${getTodayKey()}`, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const bannerTimerRef = useRef<number | null>(null);
   const [ringingAlarm, setRingingAlarm] = useState<{
     id: string;
@@ -1071,6 +1101,16 @@ export const App: React.FC = () => {
             (h) => !h.archived && isHabitScheduledOnDate(h, today) && h.logs[today] !== 'done'
           );
 
+          const visibleAlignedEvents = alignedEvents.filter(
+            (ev) => !dismissedAlignedKeys.includes(`ev-${ev.id}`)
+          );
+          const showHabitsAligned =
+            pendingTodayHabits.length > 0 && !dismissedAlignedKeys.includes('habits-today');
+          const allVisibleAlignedKeys = [
+            ...visibleAlignedEvents.map((ev) => `ev-${ev.id}`),
+            ...(showHabitsAligned ? ['habits-today'] : []),
+          ];
+
           return (
             <div className="sheet-backdrop" onClick={() => setShowNotifs(false)}>
               <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
@@ -1083,17 +1123,37 @@ export const App: React.FC = () => {
 
                 {/* Today's Aligned Tasks & Reminders */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 12 }}>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--accent-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Today's Aligned Tasks & Reminders
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--accent-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Today's Aligned Tasks & Reminders
+                    </span>
+                    {allVisibleAlignedKeys.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => dismissAllAligned(allVisibleAlignedKeys)}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#e11d48',
+                          fontSize: '0.71rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          padding: 0,
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
                   </div>
-                  {alignedEvents.length === 0 && pendingTodayHabits.length === 0 ? (
+                  {visibleAlignedEvents.length === 0 && !showHabitsAligned ? (
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', padding: '6px 2px' }}>
                       You're all caught up for today 🌸
                     </div>
                   ) : (
                     <>
-                      {alignedEvents.map((ev) => (
-                        <button
+                      {visibleAlignedEvents.map((ev) => (
+                        <div
                           key={ev.id}
                           onClick={() => {
                             setPage('calendar');
@@ -1105,9 +1165,8 @@ export const App: React.FC = () => {
                             border: '1px solid var(--border-subtle)',
                             borderLeft: `3.5px solid ${ev.color}`,
                             borderRadius: 14,
-                            padding: '10px 12px',
+                            padding: '10px 10px 10px 12px',
                             cursor: 'pointer',
-                            fontFamily: 'inherit',
                             color: 'var(--text-primary)',
                             display: 'flex',
                             justifyContent: 'space-between',
@@ -1115,17 +1174,37 @@ export const App: React.FC = () => {
                             gap: 8,
                           }}
                         >
-                          <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.83rem', flex: 1, minWidth: 0 }}>
                             {ev.alertType === 'alarm' ? '⏰ ' : '🔔 '}
                             {ev.title}
                           </div>
-                          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600, flexShrink: 0 }}>
                             {ev.startTime || 'All day'}
                           </span>
-                        </button>
+                          <button
+                            type="button"
+                            aria-label={`Clear ${ev.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              dismissAlignedKey(`ev-${ev.id}`);
+                            }}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              color: 'var(--text-muted)',
+                              padding: 2,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
                       ))}
-                      {pendingTodayHabits.length > 0 && (
-                        <button
+                      {showHabitsAligned && (
+                        <div
                           onClick={() => {
                             setPage('habits');
                             setShowNotifs(false);
@@ -1135,22 +1214,41 @@ export const App: React.FC = () => {
                             background: 'var(--bg-surface-soft)',
                             border: '1px solid var(--border-subtle)',
                             borderRadius: 14,
-                            padding: '10px 12px',
+                            padding: '10px 10px 10px 12px',
                             cursor: 'pointer',
-                            fontFamily: 'inherit',
                             color: 'var(--text-primary)',
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
+                            gap: 8,
                           }}
                         >
-                          <span style={{ fontWeight: 700, fontSize: '0.82rem' }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.82rem', flex: 1 }}>
                             ✅ {pendingTodayHabits.length} habit{pendingTodayHabits.length > 1 ? 's' : ''} left today
                           </span>
                           <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
                             Open →
                           </span>
-                        </button>
+                          <button
+                            type="button"
+                            aria-label="Clear habits reminder"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              dismissAlignedKey('habits-today');
+                            }}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              color: 'var(--text-muted)',
+                              padding: 2,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
                       )}
                     </>
                   )}
