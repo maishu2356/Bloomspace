@@ -120,13 +120,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [viewYear, setViewYear] = useState(todayDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(todayDate.getMonth());
   const [selectedDate, setSelectedDate] = useState(todayKey);
-  const [activeLayers, setActiveLayers] = useState<string[]>([
-    'course',
-    'goal',
-    'event',
-    'reminder',
-    'birthday',
-  ]);
+  // Empty = show ALL events; clicking a chip filters to only selected categories!
+  const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
   const [customTypes, setCustomTypes] = useState<string[]>([]);
   const [showAddType, setShowAddType] = useState(false);
   const [newTypeInput, setNewTypeInput] = useState('');
@@ -152,17 +147,13 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [color, setColor] = useState(EVENT_DEFAULT_COLORS.course);
   const [notes, setNotes] = useState('');
 
-  const filteredEvents = useMemo(
-    () =>
-      state.events.filter((ev) => {
-        const normalizedType = ev.type === 'birthday' ? 'event' : ev.type;
-        if (!['event', 'course', 'goal', 'reminder'].includes(normalizedType)) {
-          return activeLayers.includes(normalizedType) || !allCustomTypes.includes(normalizedType);
-        }
-        return activeLayers.includes(normalizedType);
-      }),
-    [state.events, activeLayers, allCustomTypes]
-  );
+  const filteredEvents = useMemo(() => {
+    if (selectedFilters.length === 0) return state.events;
+    return state.events.filter((ev) => {
+      const normalizedType = ev.type === 'birthday' ? 'event' : ev.type;
+      return selectedFilters.includes(normalizedType);
+    });
+  }, [state.events, selectedFilters]);
 
   const monthCells = useMemo(() => getMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
   const weekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
@@ -175,8 +166,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   }, [viewYear, viewMonth]);
 
   const toggleLayer = (layer: CalendarEventType) => {
-    setActiveLayers((prev) =>
-      prev.includes(layer) ? (prev.length > 1 ? prev.filter((l) => l !== layer) : prev) : [...prev, layer]
+    setSelectedFilters((prev) =>
+      prev.includes(layer) ? prev.filter((l) => l !== layer) : [...prev, layer]
     );
   };
 
@@ -387,10 +378,10 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
         </button>
       </div>
 
-      {/* Calendar Layer Filters */}
+      {/* Calendar Layer Filters (none selected = All shown; tap to filter!) */}
       <div className="h-scroll">
         {DEFAULT_CAL_TYPES.map((item) => {
-          const on = activeLayers.includes(item.id);
+          const on = selectedFilters.includes(item.id);
           return (
             <button
               key={item.id}
@@ -403,7 +394,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
           );
         })}
         {allCustomTypes.map((ct) => {
-          const on = activeLayers.includes(ct);
+          const on = selectedFilters.includes(ct);
           return (
             <button
               key={ct}
@@ -917,7 +908,6 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                         e.preventDefault();
                         const clean = newTypeInput.trim();
                         setCustomTypes((p) => (p.includes(clean) ? p : [...p, clean]));
-                        setActiveLayers((p) => (p.includes(clean) ? p : [...p, clean]));
                         setType(clean);
                         setNewTypeInput('');
                         setShowAddType(false);
@@ -932,7 +922,6 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                       const clean = newTypeInput.trim();
                       if (!clean) return;
                       setCustomTypes((p) => (p.includes(clean) ? p : [...p, clean]));
-                      setActiveLayers((p) => (p.includes(clean) ? p : [...p, clean]));
                       setType(clean);
                       setNewTypeInput('');
                       setShowAddType(false);
