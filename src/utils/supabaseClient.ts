@@ -6,6 +6,12 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wh3XSwgv_ncnwsPsVG9k8g_W
 const DEVICE_ID_KEY = 'bloomspace_device_id_v1';
 const GEO_CACHE_KEY = 'bloomspace_geo_v1';
 
+// Detect password recovery redirect BEFORE createClient() consumes/clears the URL hash
+export const INITIAL_IS_RECOVERY =
+  typeof window !== 'undefined' &&
+  (window.location.hash.includes('type=recovery') ||
+    window.location.search.includes('type=recovery'));
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 export function getOrCreateDeviceId(): string {

@@ -29,6 +29,7 @@ import { PeriodTrackerPage } from './pages/PeriodTrackerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OnboardingModal } from './components/OnboardingModal';
 import {
+  INITIAL_IS_RECOVERY,
   loadCloudState,
   saveCloudState,
   signOutCloud,
@@ -76,6 +77,7 @@ export const App: React.FC = () => {
   const [showNotifs, setShowNotifs] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    if (INITIAL_IS_RECOVERY) return false;
     try {
       return !localStorage.getItem(ONBOARDING_KEY);
     } catch {
@@ -86,7 +88,7 @@ export const App: React.FC = () => {
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [cloudEmail, setCloudEmail] = useState<string | null>(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
-  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(INITIAL_IS_RECOVERY);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetError, setResetError] = useState<string | null>(null);
