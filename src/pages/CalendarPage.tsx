@@ -54,6 +54,15 @@ const EVENT_DEFAULT_COLORS: Record<string, string> = {
 };
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const REPEAT_DAY_BUTTONS = [
+  { label: 'M', val: 1 },
+  { label: 'Tu', val: 2 },
+  { label: 'W', val: 3 },
+  { label: 'Th', val: 4 },
+  { label: 'F', val: 5 },
+  { label: 'Sa', val: 6 },
+  { label: 'Su', val: 0 },
+];
 
 function doesEventOccurOnDate(ev: CalendarEvent, dateKey: string): boolean {
   // Multi-day spanning course / timeline
@@ -84,6 +93,13 @@ function doesEventOccurOnDate(ev: CalendarEvent, dateKey: string): boolean {
       return curObj.getDate() === startObj.getDate();
     case 'yearly':
       return curObj.getMonth() === startObj.getMonth() && curObj.getDate() === startObj.getDate();
+    case 'custom':
+      return (ev.repeatDays ?? []).includes(curObj.getDay());
+    case 'interval': {
+      const step = Math.max(1, ev.repeatIntervalDays ?? 2);
+      const delta = diffDays(ev.date, dateKey);
+      return delta >= 0 && delta % step === 0;
+    }
     default:
       return false;
   }
@@ -130,6 +146,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [endDate, setEndDate] = useState('');
   const [startTime, setStartTime] = useState('');
   const [repeat, setRepeat] = useState<CalendarRepeatType>('none');
+  const [repeatDays, setRepeatDays] = useState<number[]>([1, 3, 5]);
+  const [repeatIntervalDays, setRepeatIntervalDays] = useState<number>(2);
   const [repeatUntil, setRepeatUntil] = useState('');
   const [color, setColor] = useState(EVENT_DEFAULT_COLORS.course);
   const [notes, setNotes] = useState('');
@@ -230,6 +248,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     setTitle('');
     setStartTime('');
     setRepeat('none');
+    setRepeatDays([1, 3, 5]);
+    setRepeatIntervalDays(2);
     setRepeatUntil('');
     setNotes('');
     setShowAddModal(true);
@@ -243,6 +263,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     setEndDate(ev.endDate ?? '');
     setStartTime(ev.startTime ?? '');
     setRepeat(ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none'));
+    setRepeatDays(ev.repeatDays ?? [1, 3, 5]);
+    setRepeatIntervalDays(ev.repeatIntervalDays ?? 2);
     setRepeatUntil(ev.repeatUntil ?? '');
     setColor(ev.color);
     setNotes(ev.notes ?? '');
@@ -263,6 +285,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       startTime: startTime || undefined,
       type,
       repeat: effectiveRepeat,
+      repeatDays: !isMultiDay && effectiveRepeat === 'custom' ? repeatDays : undefined,
+      repeatIntervalDays: !isMultiDay && effectiveRepeat === 'interval' ? repeatIntervalDays : undefined,
       repeatUntil: !isMultiDay && effectiveRepeat !== 'none' && repeatUntil ? repeatUntil : undefined,
       color,
       notes: notes.trim() || undefined,
@@ -965,6 +989,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                       <option value="weekly">Weekly</option>
                       <option value="monthly">Monthly</option>
                       <option value="yearly">Yearly</option>
+                      <option value="custom">Custom (Pick Days)</option>
+                      <option value="interval">Every N Days</option>
                     </select>
                   </div>
                   {repeat !== 'none' ? (
@@ -993,6 +1019,59 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                       />
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Custom Days Picker */}
+              {(!endDate || endDate <= date) && repeat === 'custom' && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
+                  {REPEAT_DAY_BUTTONS.map((d) => {
+                    const on = repeatDays.includes(d.val);
+                    return (
+                      <button
+                        type="button"
+                        key={d.label}
+                        onClick={() =>
+                          setRepeatDays((prev) =>
+                            prev.includes(d.val)
+                              ? prev.length > 1
+                                ? prev.filter((x) => x !== d.val)
+                                : prev
+                              : [...prev, d.val]
+                          )
+                        }
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: '50%',
+                          border: 'none',
+                          background: on ? 'var(--accent-primary)' : 'var(--bg-surface-soft)',
+                          color: on ? '#fff' : 'var(--text-primary)',
+                          fontWeight: 700,
+                          fontSize: '0.75rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Every N Days Interval Picker */}
+              {(!endDate || endDate <= date) && repeat === 'interval' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-surface-soft)', padding: '8px 12px', borderRadius: 12, fontSize: '0.8rem', fontWeight: 600 }}>
+                  <span>Repeat every</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={repeatIntervalDays}
+                    onChange={(e) => setRepeatIntervalDays(Math.max(1, Number(e.target.value)))}
+                    style={{ width: 52, padding: 5, borderRadius: 8, border: '1px solid var(--border-subtle)', textAlign: 'center', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+                  />
+                  <span>days</span>
                 </div>
               )}
 

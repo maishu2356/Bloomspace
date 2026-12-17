@@ -19,7 +19,15 @@ export interface QuoteItem {
 }
 
 export type CalendarEventType = string;
-export type CalendarRepeatType = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
+export type CalendarRepeatType =
+  | 'none'
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'monthly'
+  | 'yearly'
+  | 'custom'
+  | 'interval';
 
 export interface CalendarEvent {
   id: string;
@@ -29,6 +37,8 @@ export interface CalendarEvent {
   startTime?: string;
   type: CalendarEventType;
   repeat?: CalendarRepeatType;
+  repeatDays?: number[]; // 0=Sun..6=Sat for custom day picker
+  repeatIntervalDays?: number; // e.g., every 3 days
   repeatUntil?: string; // Optional YYYY-MM-DD
   color: string;
   notes?: string;
