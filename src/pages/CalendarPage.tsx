@@ -177,6 +177,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [repeatDays, setRepeatDays] = useState<number[]>([1, 3, 5]);
   const [repeatIntervalDays, setRepeatIntervalDays] = useState<number>(2);
   const [repeatUntil, setRepeatUntil] = useState('');
+  const [alertType, setAlertType] = useState<'notification' | 'alarm'>('notification');
   const [color, setColor] = useState(EVENT_DEFAULT_COLORS.course);
   const [notes, setNotes] = useState('');
 
@@ -275,6 +276,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     setRepeatDays([1, 3, 5]);
     setRepeatIntervalDays(2);
     setRepeatUntil('');
+    setAlertType('notification');
     setNotes('');
     setShowAddModal(true);
   };
@@ -290,6 +292,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     setRepeatDays(ev.repeatDays ?? [1, 3, 5]);
     setRepeatIntervalDays(ev.repeatIntervalDays ?? 2);
     setRepeatUntil(ev.repeatUntil ?? '');
+    setAlertType(ev.alertType ?? 'notification');
     setColor(ev.color);
     setNotes(ev.notes ?? '');
     setShowAddModal(true);
@@ -314,6 +317,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       repeatUntil: !hasEndDate && effectiveRepeat !== 'none' && repeatUntil ? repeatUntil : undefined,
       color,
       notes: notes.trim() || undefined,
+      alertType,
       completed: editingId
         ? state.events.find((x) => x.id === editingId)?.completed ?? false
         : false,
@@ -821,7 +825,12 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                         {ev.title}
                       </div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        {ev.startTime && <span>{ev.startTime}</span>}
+                        {ev.startTime && (
+                          <span>
+                            {ev.alertType === 'alarm' ? '⏰ ' : '🔔 '}
+                            {ev.startTime}
+                          </span>
+                        )}
                         {ev.endDate && (
                           <span>
                             {formatShortDate(ev.date)} – {formatShortDate(ev.endDate)}
@@ -1068,6 +1077,31 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
                   />
+                </div>
+              </div>
+
+              {/* Alert Type: Quiet Notification vs Attention-Grabbing Alarm */}
+              <div>
+                <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Alert Mode
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className={`pill-chip ${alertType === 'notification' ? 'active' : ''}`}
+                    style={{ padding: '7px 8px', fontSize: '0.74rem', textAlign: 'center' }}
+                    onClick={() => setAlertType('notification')}
+                  >
+                    🔔 Notification
+                  </button>
+                  <button
+                    type="button"
+                    className={`pill-chip ${alertType === 'alarm' ? 'active' : ''}`}
+                    style={{ padding: '7px 8px', fontSize: '0.74rem', textAlign: 'center' }}
+                    onClick={() => setAlertType('alarm')}
+                  >
+                    ⏰ Alarm Sound
+                  </button>
                 </div>
               </div>
 

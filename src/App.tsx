@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, KeyRound, Lock, Menu, Moon, Sun, X } from 'lucide-react';
+import { AlarmClock, Bell, KeyRound, Lock, Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AppSettings,
   AppState,
@@ -9,6 +9,7 @@ import {
   PageId,
   PeriodDailyLog,
   QuoteItem,
+  StudyAlarm,
   StudySession,
 } from './types';
 import { createInitialState, CURATED_QUOTES } from './data/initialData';
@@ -93,13 +94,67 @@ export const App: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
+  const [ringingAlarm, setRingingAlarm] = useState<{
+    id: string;
+    title: string;
+    subtitle: string;
+    page: PageId;
+  } | null>(null);
+  const snoozeTimerRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
   const skipNextCloudPushRef = useRef<boolean>(false);
   const firedRemindersRef = useRef<Set<string>>(new Set());
   const stateRef = useRef<AppState>(state);
   stateRef.current = state;
 
-  // Live Reminder Notification Engine (checks every 20s for Habit & Calendar reminders)
+  // Looping attention-grabbing ringtone while an alarm is actively ringing
+  useEffect(() => {
+    if (!ringingAlarm) return;
+    const playAlarmRing = () => {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        const notes = [880, 1046.5, 880, 1174.66];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          const t0 = ctx.currentTime + i * 0.17;
+          osc.frequency.setValueAtTime(freq, t0);
+          gain.gain.setValueAtTime(0.16, t0);
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.16);
+        });
+      } catch {
+        // ignore audio block
+      }
+    };
+    playAlarmRing();
+    const id = window.setInterval(playAlarmRing, 2100);
+    return () => window.clearInterval(id);
+  }, [ringingAlarm]);
+
+  const handleDismissAlarm = () => {
+    setRingingAlarm(null);
+  };
+
+  const handleSnoozeAlarm = () => {
+    if (!ringingAlarm) return;
+    const saved = ringingAlarm;
+    setRingingAlarm(null);
+    triggerToast('Snoozed for 5 minutes ⏰');
+    if (snoozeTimerRef.current) window.clearTimeout(snoozeTimerRef.current);
+    snoozeTimerRef.current = window.setTimeout(() => {
+      setRingingAlarm(saved);
+    }, 5 * 60 * 1000);
+  };
+
+  // Live Reminder & Alarm Engine (checks every 20s for Calendar, Study Alarms & Habits)
   useEffect(() => {
     const playGentleChime = () => {
       try {
@@ -185,19 +240,72 @@ export const App: React.FC = () => {
       const today = getTodayKey();
       const cur = stateRef.current;
 
-      // 1. Calendar Events & Repeating Reminders
+      // 1. Calendar Events, Alarms & Repeating Reminders
       for (const ev of cur.events) {
         if (!ev.completed && ev.startTime === hhmm && eventMatchesToday(ev, today)) {
+          const evKey = `ev-${ev.id}-${today}-${hhmm}`;
+          if (ev.alertType === 'alarm') {
+            if (!firedRemindersRef.current.has(evKey)) {
+              setRingingAlarm({
+                id: evKey,
+                title: ev.title,
+                subtitle: ev.notes || `Calendar Alarm · ${hhmm}`,
+                page: 'calendar',
+              });
+            }
+          }
           fireReminder(
-            `ev-${ev.id}-${today}-${hhmm}`,
-            `Calendar: ${ev.title}`,
+            evKey,
+            `${ev.alertType === 'alarm' ? 'Alarm: ' : 'Reminder: '}${ev.title}`,
             ev.notes || `Scheduled for ${hhmm}`,
             'calendar'
           );
         }
       }
 
-      // 2. Habit Reminders & Time Blocks
+      // 2. Study Space Alarms (always ring with attention-grabbing sound)
+      for (const alm of cur.study.alarms ?? []) {
+        if (alm.enabled && alm.time === hhmm) {
+          const almKey = `salm-${alm.id}-${today}-${hhmm}`;
+          if (!firedRemindersRef.current.has(almKey)) {
+            setRingingAlarm({
+              id: almKey,
+              title: alm.label || 'Study Alarm',
+              subtitle: `Study Alarm · ${hhmm}`,
+              page: 'study',
+            });
+          }
+          fireReminder(almKey, `Study Alarm: ${alm.label}`, `Set for ${hhmm}`, 'study');
+        }
+      }
+
+      // 3. Morning / Opening Daily Digest for Today's Aligned Events (e.g., Bestie's Birthday)
+      const digestKey = `bloom_daily_digest_${today}`;
+      let alreadyDigested = false;
+      try {
+        alreadyDigested = localStorage.getItem(digestKey) === '1';
+      } catch {
+        // ignore
+      }
+      if (!alreadyDigested) {
+        const todaysEvents = cur.events.filter((ev) => !ev.completed && eventMatchesToday(ev, today));
+        if (todaysEvents.length > 0) {
+          try {
+            localStorage.setItem(digestKey, '1');
+          } catch {
+            // ignore
+          }
+          const summary = todaysEvents.map((e) => e.title).slice(0, 3).join(', ');
+          fireReminder(
+            `digest-${today}`,
+            `Today's Reminders (${todaysEvents.length})`,
+            summary + (todaysEvents.length > 3 ? ` +${todaysEvents.length - 3} more` : ''),
+            'calendar'
+          );
+        }
+      }
+
+      // 4. Habit Reminders & Time Blocks
       for (const h of cur.habits) {
         if (h.archived || h.logs[today] === 'done') continue;
         if (!isHabitScheduledOnDate(h, today)) continue;
@@ -572,6 +680,38 @@ export const App: React.FC = () => {
     }));
   };
 
+  const handleAddStudyAlarm = (alarm: StudyAlarm) => {
+    setState((prev) => ({
+      ...prev,
+      study: {
+        ...prev.study,
+        alarms: [...(prev.study.alarms ?? []), alarm],
+      },
+    }));
+  };
+
+  const handleToggleStudyAlarm = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      study: {
+        ...prev.study,
+        alarms: (prev.study.alarms ?? []).map((a) =>
+          a.id === id ? { ...a, enabled: !a.enabled } : a
+        ),
+      },
+    }));
+  };
+
+  const handleDeleteStudyAlarm = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      study: {
+        ...prev.study,
+        alarms: (prev.study.alarms ?? []).filter((a) => a.id !== id),
+      },
+    }));
+  };
+
   // Period handlers
   const handleLogPeriodStart = (dateKey: string, endDateKey?: string) => {
     setState((prev) => {
@@ -722,6 +862,9 @@ export const App: React.FC = () => {
               onUseStreakFreeze={handleUseStreakFreeze}
               onAddSubject={handleAddStudySubject}
               onRemoveSubject={handleRemoveStudySubject}
+              onAddAlarm={handleAddStudyAlarm}
+              onToggleAlarm={handleToggleStudyAlarm}
+              onDeleteAlarm={handleDeleteStudyAlarm}
               onToast={triggerToast}
             />
           )}
@@ -853,57 +996,237 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Notifications Sheet */}
-        {showNotifs && (
-          <div className="sheet-backdrop" onClick={() => setShowNotifs(false)}>
-            <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
-              <div className="sheet-header">
-                <h3>Notifications</h3>
-                <button className="icon-btn" onClick={() => setShowNotifs(false)}>
-                  <X size={20} />
+        {/* Notifications Sheet (Today's Aligned Tasks + Recent Alerts) */}
+        {showNotifs && (() => {
+          const today = getTodayKey();
+          const todayDateObj = parseDateKey(today);
+          const alignedEvents = state.events.filter((ev) => {
+            if (ev.completed) return false;
+            const rep = ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none');
+            if (today < ev.date && rep !== 'yearly') return false;
+            const effEnd = ev.endDate || ev.repeatUntil;
+            if (effEnd && today > effEnd) return false;
+            if (ev.endDate && rep === 'none') return today >= ev.date && today <= ev.endDate;
+            if (rep === 'none') return today === ev.date;
+            const s = parseDateKey(ev.date);
+            if (rep === 'daily') return true;
+            if (rep === 'weekdays') return todayDateObj.getDay() >= 1 && todayDateObj.getDay() <= 5;
+            if (rep === 'weekly') return todayDateObj.getDay() === s.getDay();
+            if (rep === 'monthly') return todayDateObj.getDate() === s.getDate();
+            if (rep === 'yearly') return todayDateObj.getMonth() === s.getMonth() && todayDateObj.getDate() === s.getDate();
+            if (rep === 'custom') return (ev.repeatDays ?? []).includes(todayDateObj.getDay());
+            if (rep === 'interval') {
+              const step = Math.max(1, ev.repeatIntervalDays ?? 2);
+              const delta = diffDays(ev.date, today);
+              return delta >= 0 && delta % step === 0;
+            }
+            return false;
+          });
+          const pendingTodayHabits = state.habits.filter(
+            (h) => !h.archived && isHabitScheduledOnDate(h, today) && h.logs[today] !== 'done'
+          );
+
+          return (
+            <div className="sheet-backdrop" onClick={() => setShowNotifs(false)}>
+              <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
+                <div className="sheet-header">
+                  <h3>Notifications & Today's Tasks</h3>
+                  <button className="icon-btn" onClick={() => setShowNotifs(false)}>
+                    <X size={20} />
+                  </button>
+                </div>
+
+                {/* Today's Aligned Tasks & Reminders */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 12 }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--accent-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Today's Aligned Tasks & Reminders
+                  </div>
+                  {alignedEvents.length === 0 && pendingTodayHabits.length === 0 ? (
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', padding: '6px 2px' }}>
+                      You're all caught up for today 🌸
+                    </div>
+                  ) : (
+                    <>
+                      {alignedEvents.map((ev) => (
+                        <button
+                          key={ev.id}
+                          onClick={() => {
+                            setPage('calendar');
+                            setShowNotifs(false);
+                          }}
+                          style={{
+                            textAlign: 'left',
+                            background: 'var(--bg-surface-soft)',
+                            border: '1px solid var(--border-subtle)',
+                            borderLeft: `3.5px solid ${ev.color}`,
+                            borderRadius: 14,
+                            padding: '10px 12px',
+                            cursor: 'pointer',
+                            fontFamily: 'inherit',
+                            color: 'var(--text-primary)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ fontWeight: 700, fontSize: '0.83rem' }}>
+                            {ev.alertType === 'alarm' ? '⏰ ' : '🔔 '}
+                            {ev.title}
+                          </div>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                            {ev.startTime || 'All day'}
+                          </span>
+                        </button>
+                      ))}
+                      {pendingTodayHabits.length > 0 && (
+                        <button
+                          onClick={() => {
+                            setPage('habits');
+                            setShowNotifs(false);
+                          }}
+                          style={{
+                            textAlign: 'left',
+                            background: 'var(--bg-surface-soft)',
+                            border: '1px solid var(--border-subtle)',
+                            borderRadius: 14,
+                            padding: '10px 12px',
+                            cursor: 'pointer',
+                            fontFamily: 'inherit',
+                            color: 'var(--text-primary)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <span style={{ fontWeight: 700, fontSize: '0.82rem' }}>
+                            ✅ {pendingTodayHabits.length} habit{pendingTodayHabits.length > 1 ? 's' : ''} left today
+                          </span>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
+                            Open →
+                          </span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Recent Alerts */}
+                {state.notifications.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Recent Alerts
+                    </div>
+                    {state.notifications.map((n) => (
+                      <button
+                        key={n.id}
+                        onClick={() => {
+                          setPage(n.page);
+                          setShowNotifs(false);
+                        }}
+                        style={{
+                          textAlign: 'left',
+                          background: 'var(--bg-surface-soft)',
+                          border: '1px solid var(--border-subtle)',
+                          borderRadius: 16,
+                          padding: '11px 13px',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.82rem' }}>
+                          <span>{n.title}</span>
+                          <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{n.time}</span>
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 3 }}>{n.body}</div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  className="btn-soft"
+                  style={{
+                    justifyContent: 'flex-start',
+                    marginTop: 12,
+                    border: '1px dashed var(--border-subtle)',
+                  }}
+                  onClick={() => {
+                    setShowNotifs(false);
+                    setShowOnboarding(true);
+                  }}
+                >
+                  ✨ Replay App Guide
                 </button>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {state.notifications.map((n) => (
-                  <button
-                    key={n.id}
-                    onClick={() => {
-                      setPage(n.page);
-                      setShowNotifs(false);
-                    }}
-                    style={{
-                      textAlign: 'left',
-                      background: 'var(--bg-surface-soft)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 16,
-                      padding: '12px 14px',
-                      cursor: 'pointer',
-                      fontFamily: 'inherit',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.84rem' }}>
-                      <span>{n.title}</span>
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{n.time}</span>
-                    </div>
-                    <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 4 }}>{n.body}</div>
-                  </button>
-                ))}
-              </div>
-              <button
-                className="btn-soft"
+            </div>
+          );
+        })()}
+
+        {/* Attention-Grabbing Ringing Alarm Overlay */}
+        {ringingAlarm && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 99,
+              background: 'rgba(15, 23, 42, 0.78)',
+              backdropFilter: 'blur(8px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 20,
+            }}
+          >
+            <div
+              className="card"
+              style={{
+                width: '100%',
+                maxWidth: 330,
+                borderRadius: 28,
+                padding: '26px 20px 20px',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+                boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
+              }}
+            >
+              <div
                 style={{
-                  justifyContent: 'flex-start',
-                  marginTop: 'auto',
-                  border: '1px dashed var(--border-subtle)',
-                }}
-                onClick={() => {
-                  setShowDrawer(false);
-                  setShowOnboarding(true);
+                  width: 64,
+                  height: 64,
+                  borderRadius: '50%',
+                  margin: '0 auto',
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                ✨ Replay App Guide
-              </button>
+                <AlarmClock size={32} />
+              </div>
+              <div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--accent-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  Alarm Ringing
+                </div>
+                <h2 style={{ margin: '4px 0 0', fontSize: '1.25rem', fontWeight: 800 }}>
+                  {ringingAlarm.title}
+                </h2>
+                <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                  {ringingAlarm.subtitle}
+                </p>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button className="btn-soft" onClick={handleSnoozeAlarm}>
+                  Snooze 5m
+                </button>
+                <button className="btn-primary" onClick={handleDismissAlarm}>
+                  Stop Alarm
+                </button>
+              </div>
             </div>
           </div>
         )}

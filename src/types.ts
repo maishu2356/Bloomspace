@@ -42,6 +42,7 @@ export interface CalendarEvent {
   repeatUntil?: string; // Optional YYYY-MM-DD
   color: string;
   notes?: string;
+  alertType?: 'notification' | 'alarm';
   completed?: boolean;
 }
 
@@ -88,6 +89,13 @@ export interface StudySession {
   completedAt: string;
 }
 
+export interface StudyAlarm {
+  id: string;
+  time: string; // HH:MM
+  label: string;
+  enabled: boolean;
+}
+
 export interface StudyState {
   dailyStreak: number;
   bestStreak: number;
@@ -96,6 +104,7 @@ export interface StudyState {
   dailyGoalMinutes: number;
   lastStudiedDate: string;
   customSubjects?: string[];
+  alarms?: StudyAlarm[];
   sessions: StudySession[];
 }
 

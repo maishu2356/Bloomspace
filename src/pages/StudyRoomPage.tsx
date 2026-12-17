@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlarmClock,
   ArrowLeft,
   Award,
   BarChart3,
@@ -17,13 +18,14 @@ import {
   ShieldAlert,
   ShieldCheck,
   Square,
+  Trash2,
   Trophy,
   Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import { AppState, StudySession } from '../types';
+import { AppState, StudyAlarm, StudySession } from '../types';
 import {
   addDays,
   formatShortDate,
@@ -39,6 +41,9 @@ interface StudyRoomPageProps {
   onUseStreakFreeze: () => void;
   onAddSubject: (subject: string) => void;
   onRemoveSubject: (subject: string) => void;
+  onAddAlarm: (alarm: StudyAlarm) => void;
+  onToggleAlarm: (id: string) => void;
+  onDeleteAlarm: (id: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -135,8 +140,13 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
   onUseStreakFreeze,
   onAddSubject,
   onRemoveSubject,
+  onAddAlarm,
+  onToggleAlarm,
+  onDeleteAlarm,
   onToast,
 }) => {
+  const [alarmTime, setAlarmTime] = useState('16:00');
+  const [alarmLabel, setAlarmLabel] = useState('');
   const todayKey = getTodayKey();
   const [activeTab, setActiveTab] = useState<StudyTab>('rooms');
   const [statsRange, setStatsRange] = useState<StatsRange>('daily');
@@ -1246,6 +1256,104 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
               >
                 <Square size={14} fill="#fff" /> End & Save
               </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* STUDY ALARMS CARD (inside Timer tab) */}
+      {activeTab === 'live' && (
+        <div className="card" style={{ padding: '14px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontWeight: 700, fontSize: '0.9rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <AlarmClock size={16} style={{ color: 'var(--accent-primary)' }} /> Study Alarms
+            </span>
+            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Rings with loud sound</span>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!alarmTime) return;
+              onAddAlarm({
+                id: 'alm-' + Date.now(),
+                time: alarmTime,
+                label: alarmLabel.trim() || 'Study Alarm',
+                enabled: true,
+              });
+              setAlarmLabel('');
+              onToast(`Alarm set for ${alarmTime} ⏰`);
+            }}
+            style={{ display: 'grid', gridTemplateColumns: '108px 1fr auto', gap: 6 }}
+          >
+            <input
+              type="time"
+              className="input-field"
+              style={{ padding: '7px 8px', fontSize: '0.8rem' }}
+              value={alarmTime}
+              onChange={(e) => setAlarmTime(e.target.value)}
+              required
+            />
+            <input
+              className="input-field"
+              style={{ padding: '7px 10px', fontSize: '0.8rem' }}
+              placeholder="Label (e.g., GMeet, Break)..."
+              value={alarmLabel}
+              onChange={(e) => setAlarmLabel(e.target.value)}
+            />
+            <button type="submit" className="btn-primary" style={{ padding: '7px 12px', fontSize: '0.78rem' }}>
+              <Plus size={14} />
+            </button>
+          </form>
+
+          {(state.study.alarms ?? []).length === 0 ? (
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'center', padding: '4px 0' }}>
+              No study alarms yet — set one for classes, GMeets, or break times.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              {(state.study.alarms ?? []).map((alm) => (
+                <div
+                  key={alm.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '9px 11px',
+                    borderRadius: 14,
+                    background: 'var(--bg-surface-soft)',
+                    border: '1px solid var(--border-subtle)',
+                    opacity: alm.enabled ? 1 : 0.55,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '0.94rem', fontVariantNumeric: 'tabular-nums' }}>
+                      {alm.time}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{alm.label}</div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={alm.enabled}
+                      onChange={() => onToggleAlarm(alm.id)}
+                      style={{ width: 18, height: 18, cursor: 'pointer' }}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 28, height: 28, color: 'var(--text-muted)' }}
+                      onClick={() => {
+                        onDeleteAlarm(alm.id);
+                        onToast('Alarm removed');
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
