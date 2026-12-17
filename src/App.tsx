@@ -12,7 +12,7 @@ import {
   StudySession,
 } from './types';
 import { createInitialState, CURATED_QUOTES } from './data/initialData';
-import { addDays, getTodayKey } from './utils/dateUtils';
+import { addDays, diffDays, getTodayKey, isHabitScheduledOnDate, parseDateKey } from './utils/dateUtils';
 import {
   CalendarNavIcon,
   HabitNavIcon,
@@ -87,6 +87,131 @@ export const App: React.FC = () => {
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced'>('idle');
   const syncTimerRef = useRef<number | null>(null);
   const skipNextCloudPushRef = useRef<boolean>(false);
+  const firedRemindersRef = useRef<Set<string>>(new Set());
+  const stateRef = useRef<AppState>(state);
+  stateRef.current = state;
+
+  // Live Reminder Notification Engine (checks every 20s for Habit & Calendar reminders)
+  useEffect(() => {
+    const playGentleChime = () => {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // soft D5 bell
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.55);
+      } catch {
+        // ignore audio block
+      }
+    };
+
+    const fireReminder = (key: string, title: string, body: string, targetPage: PageId) => {
+      if (firedRemindersRef.current.has(key)) return;
+      firedRemindersRef.current.add(key);
+
+      playGentleChime();
+      triggerToast(`⏰ ${title}`);
+
+      setState((prev) => ({
+        ...prev,
+        notifications: [
+          {
+            id: 'rem-' + Date.now() + Math.random().toString(36).slice(2, 5),
+            title,
+            body,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            read: false,
+            page: targetPage,
+          },
+          ...prev.notifications.slice(0, 19),
+        ],
+      }));
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.ready
+            .then((reg) => reg.showNotification(title, { body, icon: './icon-192.png' }))
+            .catch(() => new Notification(title, { body }));
+        } else {
+          new Notification(title, { body });
+        }
+      }
+    };
+
+    const eventMatchesToday = (ev: CalendarEvent, today: string): boolean => {
+      if (ev.endDate) return today >= ev.date && today <= ev.endDate;
+      if (today === ev.date) return true;
+      const rep = ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none');
+      if (rep === 'none') return false;
+      if (today < ev.date && rep !== 'yearly') return false;
+      if (ev.repeatUntil && today > ev.repeatUntil) return false;
+      const s = parseDateKey(ev.date);
+      const c = parseDateKey(today);
+      if (rep === 'daily') return true;
+      if (rep === 'weekdays') return c.getDay() >= 1 && c.getDay() <= 5;
+      if (rep === 'weekly') return c.getDay() === s.getDay();
+      if (rep === 'monthly') return c.getDate() === s.getDate();
+      if (rep === 'yearly') return c.getMonth() === s.getMonth() && c.getDate() === s.getDate();
+      if (rep === 'custom') return (ev.repeatDays ?? []).includes(c.getDay());
+      if (rep === 'interval') {
+        const step = Math.max(1, ev.repeatIntervalDays ?? 2);
+        const delta = diffDays(ev.date, today);
+        return delta >= 0 && delta % step === 0;
+      }
+      return false;
+    };
+
+    const checkReminders = () => {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const today = getTodayKey();
+      const cur = stateRef.current;
+
+      // 1. Calendar Events & Repeating Reminders
+      for (const ev of cur.events) {
+        if (!ev.completed && ev.startTime === hhmm && eventMatchesToday(ev, today)) {
+          fireReminder(
+            `ev-${ev.id}-${today}-${hhmm}`,
+            `Calendar: ${ev.title}`,
+            ev.notes || `Scheduled for ${hhmm}`,
+            'calendar'
+          );
+        }
+      }
+
+      // 2. Habit Reminders & Time Blocks
+      for (const h of cur.habits) {
+        if (h.archived || h.logs[today] === 'done') continue;
+        if (!isHabitScheduledOnDate(h, today)) continue;
+        const times = [
+          ...(h.reminderTimes ?? []),
+          ...(h.durationStart ? [h.durationStart] : []),
+        ];
+        if (times.includes(hhmm)) {
+          fireReminder(
+            `hab-${h.id}-${today}-${hhmm}`,
+            `${h.icon} ${h.title}`,
+            `Time for your habit (${hhmm})`,
+            'habits'
+          );
+        }
+      }
+    };
+
+    checkReminders();
+    const id = window.setInterval(checkReminders, 20000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const handleCompleteOnboarding = () => {
     setShowOnboarding(false);

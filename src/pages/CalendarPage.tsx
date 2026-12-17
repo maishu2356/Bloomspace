@@ -286,6 +286,10 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
         : false,
     };
 
+    if (startTime && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+
     if (editingId) {
       onUpdateEvent(payload);
       onToast('Event updated ✨');
@@ -960,29 +964,43 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 </div>
               </div>
 
-              {/* Repeat Options (when single-day event/reminder) */}
+              {/* Repeat + Reminder Time (ALWAYS keep Time visible even when repeating!) */}
               {(!endDate || endDate <= date) && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <div>
-                    <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                      Repeat
-                    </label>
-                    <select
-                      className="input-field"
-                      value={repeat}
-                      onChange={(e) => setRepeat(e.target.value as CalendarRepeatType)}
-                    >
-                      <option value="none">Does not repeat</option>
-                      <option value="daily">Every Day</option>
-                      <option value="weekdays">Weekdays (Mon–Fri)</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="monthly">Monthly</option>
-                      <option value="yearly">Yearly</option>
-                      <option value="custom">Custom (Pick Days)</option>
-                      <option value="interval">Every N Days</option>
-                    </select>
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                        Repeat
+                      </label>
+                      <select
+                        className="input-field"
+                        value={repeat}
+                        onChange={(e) => setRepeat(e.target.value as CalendarRepeatType)}
+                      >
+                        <option value="none">Does not repeat</option>
+                        <option value="daily">Every Day</option>
+                        <option value="weekdays">Weekdays (Mon–Fri)</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="yearly">Yearly</option>
+                        <option value="custom">Custom (Pick Days)</option>
+                        <option value="interval">Every N Days</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                        Reminder Time
+                      </label>
+                      <input
+                        type="time"
+                        className="input-field"
+                        value={startTime}
+                        onChange={(e) => setStartTime(e.target.value)}
+                      />
+                    </div>
                   </div>
-                  {repeat !== 'none' ? (
+
+                  {repeat !== 'none' && (
                     <div>
                       <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
                         Repeat Until (optional)
@@ -995,20 +1013,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                         onChange={(e) => setRepeatUntil(e.target.value)}
                       />
                     </div>
-                  ) : (
-                    <div>
-                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        Time (optional)
-                      </label>
-                      <input
-                        type="time"
-                        className="input-field"
-                        value={startTime}
-                        onChange={(e) => setStartTime(e.target.value)}
-                      />
-                    </div>
                   )}
-                </div>
+                </>
               )}
 
               {/* Custom Days Picker */}
