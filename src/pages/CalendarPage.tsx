@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { AppState, CalendarEvent, CalendarEventType, CalendarRepeatType } from '../types';
+import { AppState, CalendarEvent, CalendarEventType, CalendarRepeatType, CalendarTypeSpec } from '../types';
 import {
   addDays,
   diffDays,
@@ -31,6 +31,7 @@ interface CalendarPageProps {
   onUpdateEvent: (ev: CalendarEvent) => void;
   onToggleEventDone: (id: string) => void;
   onDeleteEvent: (id: string) => void;
+  onUpdateCalendarTypes: (types: CalendarTypeSpec[]) => void;
   onToast: (msg: string) => void;
 }
 
@@ -115,6 +116,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   onUpdateEvent,
   onToggleEventDone,
   onDeleteEvent,
+  onUpdateCalendarTypes,
   onToast,
 }) => {
   const todayKey = getTodayKey();
@@ -126,17 +128,44 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [selectedDate, setSelectedDate] = useState(todayKey);
   // Empty = show ALL events; clicking a chip filters to only selected categories!
   const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
-  const [customTypes, setCustomTypes] = useState<string[]>([]);
   const [showAddType, setShowAddType] = useState(false);
   const [newTypeInput, setNewTypeInput] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const allCustomTypes = useMemo(() => {
-    const builtIn = new Set(['event', 'course', 'goal', 'reminder', 'birthday']);
-    const fromEvents = state.events.map((e) => e.type).filter((t) => !builtIn.has(t));
-    return Array.from(new Set([...customTypes, ...fromEvents]));
-  }, [customTypes, state.events]);
+  const calTypes: CalendarTypeSpec[] = useMemo(() => {
+    if (state.settings.calendarTypes && state.settings.calendarTypes.length > 0) {
+      return state.settings.calendarTypes;
+    }
+    return DEFAULT_CAL_TYPES;
+  }, [state.settings.calendarTypes]);
+
+  const handleAddCalType = () => {
+    const clean = newTypeInput.trim();
+    if (!clean) return;
+    const exists = calTypes.some((t) => t.label.toLowerCase() === clean.toLowerCase() || t.id.toLowerCase() === clean.toLowerCase());
+    if (!exists) {
+      const next = [...calTypes, { id: clean, label: clean, emoji: '✨' }];
+      onUpdateCalendarTypes(next);
+      onToast(`Added "${clean}" ✨`);
+    }
+    setType(clean);
+    setNewTypeInput('');
+  };
+
+  const handleDeleteCalType = (idToDelete: string) => {
+    if (calTypes.length <= 1) {
+      onToast('Keep at least 1 label 🌸');
+      return;
+    }
+    const next = calTypes.filter((t) => t.id !== idToDelete);
+    onUpdateCalendarTypes(next);
+    setSelectedFilters((prev) => prev.filter((f) => f !== idToDelete));
+    if (type === idToDelete) {
+      setType(next[0].id);
+    }
+    onToast('Label removed');
+  };
 
   // Add event form
   const [title, setTitle] = useState('');
@@ -388,7 +417,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
 
       {/* Calendar Layer Filters (none selected = All shown; tap to filter!) */}
       <div className="h-scroll">
-        {DEFAULT_CAL_TYPES.map((item) => {
+        {calTypes.map((item) => {
           const on = selectedFilters.includes(item.id);
           return (
             <button
@@ -397,20 +426,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
               style={{ padding: '5px 11px', fontSize: '0.72rem' }}
               onClick={() => toggleLayer(item.id)}
             >
-              {item.emoji} {item.label}s
-            </button>
-          );
-        })}
-        {allCustomTypes.map((ct) => {
-          const on = selectedFilters.includes(ct);
-          return (
-            <button
-              key={ct}
-              className={`pill-chip ${on ? 'active' : ''}`}
-              style={{ padding: '5px 11px', fontSize: '0.72rem' }}
-              onClick={() => toggleLayer(ct)}
-            >
-              ✨ {ct}
+              {item.emoji ? `${item.emoji} ` : ''}{item.label}
             </button>
           );
         })}
@@ -859,34 +875,59 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
               />
 
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                {DEFAULT_CAL_TYPES.map((item) => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    className={`pill-chip ${type === item.id ? 'active' : ''}`}
-                    style={{ fontSize: '0.75rem', padding: '7px 12px' }}
-                    onClick={() => {
-                      setType(item.id);
-                      setColor(EVENT_DEFAULT_COLORS[item.id] ?? '#667eea');
-                    }}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-                {allCustomTypes.map((ct) => (
-                  <button
-                    type="button"
-                    key={ct}
-                    className={`pill-chip ${type === ct ? 'active' : ''}`}
-                    style={{ fontSize: '0.75rem', padding: '7px 12px' }}
-                    onClick={() => setType(ct)}
-                  >
-                    {ct}
-                  </button>
-                ))}
+                {calTypes.map((item) => {
+                  const isActive = type === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`pill-chip ${isActive ? 'active' : ''}`}
+                      style={{
+                        fontSize: '0.75rem',
+                        padding: '5px 8px 5px 11px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => {
+                        setType(item.id);
+                        if (EVENT_DEFAULT_COLORS[item.id]) {
+                          setColor(EVENT_DEFAULT_COLORS[item.id]);
+                        }
+                      }}
+                    >
+                      <span>{item.label}</span>
+                      {calTypes.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item.label}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteCalType(item.id);
+                          }}
+                          style={{
+                            border: 'none',
+                            background: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.14)',
+                            color: 'inherit',
+                            width: 16,
+                            height: 16,
+                            borderRadius: '50%',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: 0,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <X size={10} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
                 <button
                   type="button"
-                  title="Add custom category"
+                  title="Add custom label"
                   className="pill-chip"
                   style={{
                     fontSize: '0.75rem',
@@ -904,39 +945,56 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
               </div>
 
               {showAddType && (
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    className="input-field"
-                    style={{ padding: '7px 10px', fontSize: '0.8rem' }}
-                    placeholder="Add custom label (e.g., Exam, Birthday, Travel)..."
-                    value={newTypeInput}
-                    onChange={(e) => setNewTypeInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && newTypeInput.trim()) {
-                        e.preventDefault();
-                        const clean = newTypeInput.trim();
-                        setCustomTypes((p) => (p.includes(clean) ? p : [...p, clean]));
-                        setType(clean);
-                        setNewTypeInput('');
-                        setShowAddType(false);
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ padding: '7px 12px', fontSize: '0.78rem' }}
-                    onClick={() => {
-                      const clean = newTypeInput.trim();
-                      if (!clean) return;
-                      setCustomTypes((p) => (p.includes(clean) ? p : [...p, clean]));
-                      setType(clean);
-                      setNewTypeInput('');
-                      setShowAddType(false);
-                    }}
-                  >
-                    Add
-                  </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      className="input-field"
+                      style={{ padding: '7px 10px', fontSize: '0.8rem' }}
+                      placeholder="Add label (e.g., Exam, Birthday, Travel)..."
+                      value={newTypeInput}
+                      onChange={(e) => setNewTypeInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newTypeInput.trim()) {
+                          e.preventDefault();
+                          handleAddCalType();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '7px 12px', fontSize: '0.78rem' }}
+                      onClick={handleAddCalType}
+                    >
+                      Add
+                    </button>
+                  </div>
+                  {DEFAULT_CAL_TYPES.some((d) => !calTypes.some((c) => c.id === d.id)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const merged = [
+                          ...DEFAULT_CAL_TYPES,
+                          ...calTypes.filter((c) => !DEFAULT_CAL_TYPES.some((d) => d.id === c.id)),
+                        ];
+                        onUpdateCalendarTypes(merged);
+                        onToast('Default labels restored ✨');
+                      }}
+                      style={{
+                        alignSelf: 'flex-start',
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--accent-primary)',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      ↺ Restore default labels
+                    </button>
+                  )}
                 </div>
               )}
 

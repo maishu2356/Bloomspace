@@ -153,12 +153,19 @@ export interface GitHubSyncConfig {
   autoSync: boolean;
 }
 
+export interface CalendarTypeSpec {
+  id: string;
+  label: string;
+  emoji?: string;
+}
+
 export interface AppSettings {
   theme: ThemeId;
   darkMode: boolean;
   font: FontId;
   followedCategories: string[];
   customCategories?: string[];
+  calendarTypes?: CalendarTypeSpec[];
   notificationsEnabled: boolean;
   profile: UserProfile;
   githubSync: GitHubSyncConfig;

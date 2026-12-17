@@ -698,6 +698,7 @@ export const App: React.FC = () => {
               onUpdateEvent={handleUpdateEvent}
               onToggleEventDone={handleToggleEventDone}
               onDeleteEvent={handleDeleteEvent}
+              onUpdateCalendarTypes={(calendarTypes) => updateSettings({ calendarTypes })}
               onToast={triggerToast}
             />
           )}
