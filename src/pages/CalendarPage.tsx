@@ -65,17 +65,21 @@ const REPEAT_DAY_BUTTONS = [
 ];
 
 function doesEventOccurOnDate(ev: CalendarEvent, dateKey: string): boolean {
-  // Multi-day spanning course / timeline
-  if (ev.endDate) {
+  if (dateKey < ev.date) {
+    // Yearly events can still match future/past years if explicitly yearly
+    if ((ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none')) !== 'yearly') return false;
+  }
+  const effectiveEnd = ev.endDate || ev.repeatUntil;
+  if (effectiveEnd && dateKey > effectiveEnd) return false;
+
+  const rep = ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none');
+
+  // Continuous multi-day span with no custom repeat filter
+  if (ev.endDate && rep === 'none') {
     return dateKey >= ev.date && dateKey <= ev.endDate;
   }
 
-  if (dateKey === ev.date) return true;
-  // Birthdays automatically repeat every year unless explicitly set to 'none'
-  const rep = ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none');
-  if (rep === 'none') return false;
-  if (dateKey < ev.date && rep !== 'yearly') return false;
-  if (ev.repeatUntil && dateKey > ev.repeatUntil) return false;
+  if (rep === 'none') return dateKey === ev.date;
 
   const startObj = parseDateKey(ev.date);
   const curObj = parseDateKey(dateKey);
@@ -265,20 +269,20 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const handleCreateOrSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const isMultiDay = Boolean(endDate && endDate > date);
-    const effectiveRepeat: CalendarRepeatType = isMultiDay ? 'none' : repeat;
+    const hasEndDate = Boolean(endDate && endDate > date);
+    const effectiveRepeat: CalendarRepeatType = repeat;
 
     const payload: CalendarEvent = {
       id: editingId ?? 'ev-' + Date.now(),
       title: title.trim(),
       date,
-      endDate: isMultiDay ? endDate : undefined,
+      endDate: hasEndDate ? endDate : undefined,
       startTime: startTime || undefined,
       type,
       repeat: effectiveRepeat,
-      repeatDays: !isMultiDay && effectiveRepeat === 'custom' ? repeatDays : undefined,
-      repeatIntervalDays: !isMultiDay && effectiveRepeat === 'interval' ? repeatIntervalDays : undefined,
-      repeatUntil: !isMultiDay && effectiveRepeat !== 'none' && repeatUntil ? repeatUntil : undefined,
+      repeatDays: effectiveRepeat === 'custom' ? repeatDays : undefined,
+      repeatIntervalDays: effectiveRepeat === 'interval' ? repeatIntervalDays : undefined,
+      repeatUntil: !hasEndDate && effectiveRepeat !== 'none' && repeatUntil ? repeatUntil : undefined,
       color,
       notes: notes.trim() || undefined,
       completed: editingId
@@ -296,7 +300,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     } else {
       onAddEvent(payload);
       onToast(
-        isMultiDay
+        hasEndDate
           ? `Timeline tracked (${formatShortDate(date)} → ${formatShortDate(endDate)}) 🎓`
           : effectiveRepeat !== 'none'
           ? `Repeating ${effectiveRepeat} event saved 🔁`
@@ -964,61 +968,57 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 </div>
               </div>
 
-              {/* Repeat + Reminder Time (ALWAYS keep Time visible even when repeating!) */}
-              {(!endDate || endDate <= date) && (
-                <>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                    <div>
-                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        Repeat
-                      </label>
-                      <select
-                        className="input-field"
-                        value={repeat}
-                        onChange={(e) => setRepeat(e.target.value as CalendarRepeatType)}
-                      >
-                        <option value="none">Does not repeat</option>
-                        <option value="daily">Every Day</option>
-                        <option value="weekdays">Weekdays (Mon–Fri)</option>
-                        <option value="weekly">Weekly</option>
-                        <option value="monthly">Monthly</option>
-                        <option value="yearly">Yearly</option>
-                        <option value="custom">Custom (Pick Days)</option>
-                        <option value="interval">Every N Days</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        Reminder Time
-                      </label>
-                      <input
-                        type="time"
-                        className="input-field"
-                        value={startTime}
-                        onChange={(e) => setStartTime(e.target.value)}
-                      />
-                    </div>
-                  </div>
+              {/* Repeat + Reminder Time (ALWAYS visible even when End Date is set!) */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Repeat
+                  </label>
+                  <select
+                    className="input-field"
+                    value={repeat}
+                    onChange={(e) => setRepeat(e.target.value as CalendarRepeatType)}
+                  >
+                    <option value="none">Does not repeat</option>
+                    <option value="daily">Every Day</option>
+                    <option value="weekdays">Weekdays (Mon–Fri)</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                    <option value="custom">Custom (Pick Days)</option>
+                    <option value="interval">Every N Days</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Reminder Time
+                  </label>
+                  <input
+                    type="time"
+                    className="input-field"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                  />
+                </div>
+              </div>
 
-                  {repeat !== 'none' && (
-                    <div>
-                      <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        Repeat Until (optional)
-                      </label>
-                      <input
-                        type="date"
-                        className="input-field"
-                        value={repeatUntil}
-                        min={date}
-                        onChange={(e) => setRepeatUntil(e.target.value)}
-                      />
-                    </div>
-                  )}
-                </>
+              {repeat !== 'none' && (!endDate || endDate <= date) && (
+                <div>
+                  <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Repeat Until (optional)
+                  </label>
+                  <input
+                    type="date"
+                    className="input-field"
+                    value={repeatUntil}
+                    min={date}
+                    onChange={(e) => setRepeatUntil(e.target.value)}
+                  />
+                </div>
               )}
 
               {/* Custom Days Picker */}
-              {(!endDate || endDate <= date) && repeat === 'custom' && (
+              {repeat === 'custom' && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
                   {REPEAT_DAY_BUTTONS.map((d) => {
                     const on = repeatDays.includes(d.val);
@@ -1055,7 +1055,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
               )}
 
               {/* Every N Days Interval Picker */}
-              {(!endDate || endDate <= date) && repeat === 'interval' && (
+              {repeat === 'interval' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-surface-soft)', padding: '8px 12px', borderRadius: 12, fontSize: '0.8rem', fontWeight: 600 }}>
                   <span>Repeat every</span>
                   <input

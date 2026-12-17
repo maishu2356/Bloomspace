@@ -149,12 +149,12 @@ export const App: React.FC = () => {
     };
 
     const eventMatchesToday = (ev: CalendarEvent, today: string): boolean => {
-      if (ev.endDate) return today >= ev.date && today <= ev.endDate;
-      if (today === ev.date) return true;
       const rep = ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none');
-      if (rep === 'none') return false;
       if (today < ev.date && rep !== 'yearly') return false;
-      if (ev.repeatUntil && today > ev.repeatUntil) return false;
+      const effectiveEnd = ev.endDate || ev.repeatUntil;
+      if (effectiveEnd && today > effectiveEnd) return false;
+      if (ev.endDate && rep === 'none') return today >= ev.date && today <= ev.endDate;
+      if (rep === 'none') return today === ev.date;
       const s = parseDateKey(ev.date);
       const c = parseDateKey(today);
       if (rep === 'daily') return true;
