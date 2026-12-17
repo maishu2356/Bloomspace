@@ -181,8 +181,54 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
     const perm = await Notification.requestPermission();
     onUpdateSettings({ notificationsEnabled: perm === 'granted' });
-    onToast(perm === 'granted' ? 'Notifications enabled 🔔' : 'Notification permission declined');
+    if (perm === 'granted') {
+      onToast('Notifications enabled 🔔');
+    } else if (perm === 'denied') {
+      onToast('Blocked in browser settings — tap the lock icon in your address bar to allow');
+    } else {
+      onToast('Notification permission dismissed');
+    }
   };
+
+  const handleTestAlarm = () => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.22);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.65);
+    } catch {
+      // ignore audio block
+    }
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const title = 'BloomSpace Reminder 🌸';
+      const body = 'Your alarms & notifications are working!';
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.showNotification(title, { body, icon: './icon-192.png' }))
+          .catch(() => new Notification(title, { body }));
+      } else {
+        new Notification(title, { body });
+      }
+      onToast('Test alarm & notification sent 🔔');
+    } else {
+      onToast('Alarm chime played! Tap Enable Notifications to also get popups 🔔');
+    }
+  };
+
+  const notifPerm =
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -240,6 +286,44 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </button>
           </>
         )}
+      </div>
+
+      {/* Alarms & Notifications Card */}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontWeight: 700, fontSize: '0.94rem', display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+            <Bell size={16} style={{ color: 'var(--accent-primary)' }} /> Alarms & Notifications
+          </span>
+          <span
+            style={{
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              color:
+                notifPerm === 'granted'
+                  ? '#10b981'
+                  : notifPerm === 'denied'
+                  ? '#e11d48'
+                  : 'var(--text-muted)',
+            }}
+          >
+            {notifPerm === 'granted'
+              ? 'Enabled ✓'
+              : notifPerm === 'denied'
+              ? 'Blocked'
+              : 'Off'}
+          </span>
+        </div>
+        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+          Get chime & popup alerts for your Calendar reminder times and Habit schedules.
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <button className="btn-primary" style={{ fontSize: '0.78rem' }} onClick={handleEnableBrowserNotifs}>
+            <Bell size={14} /> {notifPerm === 'granted' ? 'Notifications On' : 'Enable Alerts'}
+          </button>
+          <button className="btn-soft" style={{ fontSize: '0.78rem' }} onClick={handleTestAlarm}>
+            🔔 Test Alarm
+          </button>
+        </div>
       </div>
 
       {/* Profile Card */}
@@ -469,10 +553,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </button>
           </div>
         )}
-
-        <button className="btn-soft" onClick={handleEnableBrowserNotifs}>
-          <Bell size={15} /> {settings.notificationsEnabled ? 'Browser Reminders Enabled' : 'Enable Browser Reminders'}
-        </button>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <button className="btn-soft" onClick={handleExportJson}>

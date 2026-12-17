@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bloomspace-v1';
+const CACHE_NAME = 'bloomspace-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

@@ -263,10 +263,10 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   }, [filteredEvents, todayKey]);
 
   const handleOpenAdd = (presetType?: CalendarEventType) => {
-    const nextType = presetType ?? 'event';
+    const nextType = presetType ?? calTypes[0]?.id ?? 'event';
     setEditingId(null);
     setType(nextType);
-    setColor(EVENT_DEFAULT_COLORS[nextType]);
+    setColor(EVENT_DEFAULT_COLORS[nextType] ?? '#667eea');
     setDate(selectedDate);
     setEndDate(nextType === 'course' ? addDays(selectedDate, 30) : '');
     setTitle('');
