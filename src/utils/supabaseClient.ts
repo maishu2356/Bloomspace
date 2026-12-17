@@ -168,7 +168,10 @@ export async function signOutCloud(): Promise<void> {
   await supabase.auth.signOut();
 }
 
-export async function saveCloudState(userId: string, state: AppState): Promise<boolean> {
+export async function saveCloudState(
+  userId: string,
+  state: AppState
+): Promise<{ ok: boolean; error?: string }> {
   try {
     // Strip GitHub personal token before saving to cloud for extra safety
     const sanitized: AppState = {
@@ -190,9 +193,12 @@ export async function saveCloudState(userId: string, state: AppState): Promise<b
       },
       { onConflict: 'user_id' }
     );
-    return !error;
-  } catch {
-    return false;
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
   }
 }
 

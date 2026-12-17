@@ -22,7 +22,7 @@ import { pullFromGitHubGist, pushToGitHubGist } from '../utils/githubSync';
 interface SettingsPageProps {
   state: AppState;
   cloudEmail: string | null;
-  cloudSyncStatus: 'idle' | 'syncing' | 'synced';
+  cloudSyncStatus: 'idle' | 'syncing' | 'synced' | 'error';
   onManualCloudSync: () => void;
   onSignOutCloud: () => void;
   onOpenCloudAuth: () => void;
@@ -193,8 +193,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <Cloud size={17} style={{ color: 'var(--accent-primary)' }} /> Cloud Account & Auto-Sync
           </span>
           {cloudEmail && (
-            <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10b981' }}>
-              {cloudSyncStatus === 'syncing' ? 'Syncing...' : 'Synced ✓'}
+            <span
+              style={{
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                color:
+                  cloudSyncStatus === 'synced'
+                    ? '#10b981'
+                    : cloudSyncStatus === 'error'
+                    ? '#e11d48'
+                    : 'var(--text-muted)',
+              }}
+            >
+              {cloudSyncStatus === 'syncing'
+                ? 'Syncing...'
+                : cloudSyncStatus === 'synced'
+                ? 'Synced ✓'
+                : cloudSyncStatus === 'error'
+                ? 'Not synced'
+                : 'Ready'}
             </span>
           )}
         </div>

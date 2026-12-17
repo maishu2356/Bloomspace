@@ -84,7 +84,7 @@ export const App: React.FC = () => {
 
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [cloudEmail, setCloudEmail] = useState<string | null>(null);
-  const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced'>('idle');
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const syncTimerRef = useRef<number | null>(null);
   const skipNextCloudPushRef = useRef<boolean>(false);
   const firedRemindersRef = useRef<Set<string>>(new Set());
@@ -238,8 +238,8 @@ export const App: React.FC = () => {
     if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     setCloudSyncStatus('syncing');
     syncTimerRef.current = window.setTimeout(async () => {
-      const ok = await saveCloudState(cloudUserId, state);
-      setCloudSyncStatus(ok ? 'synced' : 'idle');
+      const res = await saveCloudState(cloudUserId, state);
+      setCloudSyncStatus(res.ok ? 'synced' : 'error');
     }, 1400);
   }, [state, cloudUserId]);
 
@@ -282,9 +282,11 @@ export const App: React.FC = () => {
       return;
     }
     setCloudSyncStatus('syncing');
-    const ok = await saveCloudState(cloudUserId, state);
-    setCloudSyncStatus(ok ? 'synced' : 'idle');
-    triggerToast(ok ? 'All data synced to cloud ☁️' : 'Cloud sync failed — check internet');
+    const res = await saveCloudState(cloudUserId, state);
+    setCloudSyncStatus(res.ok ? 'synced' : 'error');
+    triggerToast(
+      res.ok ? 'All data synced to cloud ☁️' : `Sync error: ${res.error || 'Check Supabase table'}`
+    );
   };
 
   const handleSignOut = async () => {
@@ -875,8 +877,8 @@ export const App: React.FC = () => {
               if (info.cloudUserId) {
                 setCloudUserId(info.cloudUserId);
                 setCloudEmail(info.email ?? null);
-                saveCloudState(info.cloudUserId, nextState).then((ok) => {
-                  if (ok) setCloudSyncStatus('synced');
+                saveCloudState(info.cloudUserId, nextState).then((res) => {
+                  setCloudSyncStatus(res.ok ? 'synced' : 'error');
                 });
               }
               syncUserToSupabase({
