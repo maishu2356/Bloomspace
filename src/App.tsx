@@ -185,7 +185,9 @@ export const App: React.FC = () => {
       if (firedRemindersRef.current.has(key)) return;
       firedRemindersRef.current.add(key);
 
-      if (!isAlarm) {
+      const notifsOn = stateRef.current.settings.notificationsEnabled;
+
+      if (!isAlarm && notifsOn) {
         playNotificationPing();
         showNotificationBanner(title, body, targetPage);
       }
@@ -205,7 +207,7 @@ export const App: React.FC = () => {
         ],
       }));
 
-      if ('Notification' in window && Notification.permission === 'granted') {
+      if ((notifsOn || isAlarm) && 'Notification' in window && Notification.permission === 'granted') {
         if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
           navigator.serviceWorker.ready
             .then((reg) => reg.showNotification(title, { body, icon: './icon-192.png' }))

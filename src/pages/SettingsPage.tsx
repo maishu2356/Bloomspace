@@ -189,19 +189,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     reader.readAsText(file);
   };
 
-  const handleEnableBrowserNotifs = async () => {
+  const handleToggleNotifications = async () => {
+    if (settings.notificationsEnabled) {
+      onUpdateSettings({ notificationsEnabled: false });
+      onToast('Notifications turned off 🔕');
+      return;
+    }
     if (!('Notification' in window)) {
-      onToast('Browser notifications not supported here');
+      onUpdateSettings({ notificationsEnabled: true });
+      onToast('In-app reminders turned on 🔔');
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      onUpdateSettings({ notificationsEnabled: true });
+      onToast('Notifications turned on 🔔');
       return;
     }
     const perm = await Notification.requestPermission();
-    onUpdateSettings({ notificationsEnabled: perm === 'granted' });
     if (perm === 'granted') {
+      onUpdateSettings({ notificationsEnabled: true });
       onToast('Notifications enabled 🔔');
     } else if (perm === 'denied') {
-      onToast('Blocked in browser settings — tap the lock icon in your address bar to allow');
+      onUpdateSettings({ notificationsEnabled: true });
+      onToast('In-app banners ON (browser popups blocked in site settings)');
     } else {
-      onToast('Notification permission dismissed');
+      onUpdateSettings({ notificationsEnabled: true });
+      onToast('In-app reminders turned on 🔔');
     }
   };
 
@@ -345,27 +358,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <span style={{ fontWeight: 700, fontSize: '0.94rem', display: 'inline-flex', alignItems: 'center', gap: 7 }}>
             <Bell size={16} style={{ color: 'var(--accent-primary)' }} /> Alarms & Notifications
           </span>
-          <span
+          <button
+            type="button"
+            onClick={handleToggleNotifications}
             style={{
+              border: 'none',
+              borderRadius: 999,
+              padding: '4px 11px',
               fontSize: '0.7rem',
-              fontWeight: 700,
-              color:
-                notifPerm === 'granted'
-                  ? '#10b981'
-                  : notifPerm === 'denied'
-                  ? '#e11d48'
-                  : 'var(--text-muted)',
+              fontWeight: 800,
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+              background: settings.notificationsEnabled
+                ? 'rgba(16, 185, 129, 0.14)'
+                : 'rgba(100, 116, 139, 0.14)',
+              color: settings.notificationsEnabled ? '#059669' : 'var(--text-muted)',
             }}
           >
-            {notifPerm === 'granted'
-              ? 'Enabled ✓'
-              : notifPerm === 'denied'
-              ? 'Blocked'
-              : 'Off'}
-          </span>
+            {settings.notificationsEnabled ? 'Notifications ON ✓' : 'Notifications OFF'}
+          </button>
         </div>
         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-          Choose your alarm ringtone (tap any tone to preview) and test live alerts.
+          {settings.notificationsEnabled
+            ? 'Choose your alarm ringtone (tap any tone to preview) and test live alerts.'
+            : 'Reminder popups & pings are muted. Tap below to turn notifications back on anytime.'}
         </div>
 
         {/* 5 Realistic Alarm Tones */}
@@ -409,9 +425,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           })}
         </div>
 
-        <button className="btn-primary" style={{ fontSize: '0.78rem' }} onClick={handleEnableBrowserNotifs}>
-          <Bell size={14} /> {notifPerm === 'granted' ? 'Browser Popups Enabled ✓' : 'Enable Browser Notifications'}
+        <button
+          className={settings.notificationsEnabled ? 'btn-soft' : 'btn-primary'}
+          style={{
+            fontSize: '0.78rem',
+            color: settings.notificationsEnabled ? '#e11d48' : undefined,
+          }}
+          onClick={handleToggleNotifications}
+        >
+          <Bell size={14} />{' '}
+          {settings.notificationsEnabled ? 'Turn Off Notifications 🔕' : 'Turn On Notifications 🔔'}
         </button>
+
+        {notifPerm === 'denied' && settings.notificationsEnabled && (
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+            Tip: Browser popups are blocked in your browser bar — in-app banners will still appear.
+          </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <button className="btn-soft" style={{ fontSize: '0.76rem' }} onClick={onTriggerTestNotif}>
