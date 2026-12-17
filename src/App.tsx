@@ -125,14 +125,14 @@ export const App: React.FC = () => {
     }, 6000);
   };
 
-  // Looping attention-grabbing ringtone while an alarm is actively ringing
+  // Looping attention-grabbing ringtone with a natural pause between rings until stopped
   useEffect(() => {
     if (!ringingAlarm) return;
     const tone = stateRef.current.settings.alarmTone ?? 'bloom-chime';
     playAlarmTone(tone);
     const id = window.setInterval(() => {
       playAlarmTone(stateRef.current.settings.alarmTone ?? 'bloom-chime');
-    }, 2000);
+    }, 4200);
     return () => window.clearInterval(id);
   }, [ringingAlarm]);
 
