@@ -783,6 +783,25 @@ export const App: React.FC = () => {
     }));
   };
 
+  const markNotifRead = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    }));
+  };
+
+  const dismissNotif = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.filter((n) => n.id !== id),
+    }));
+  };
+
+  const clearAllNotifs = () => {
+    setState((prev) => ({ ...prev, notifications: [] }));
+    triggerToast('Notifications cleared ✨');
+  };
+
   return (
     <div
       className="app-outer"
@@ -804,10 +823,7 @@ export const App: React.FC = () => {
             <button
               className="icon-btn"
               aria-label="Notifications"
-              onClick={() => {
-                setShowNotifs(true);
-                markAllNotifsRead();
-              }}
+              onClick={() => setShowNotifs(true)}
             >
               <Bell size={20} />
               {unreadCount > 0 && <span className="notif-dot" />}
@@ -1140,39 +1156,152 @@ export const App: React.FC = () => {
                   )}
                 </div>
 
-                {/* Recent Alerts */}
-                {state.notifications.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Recent Alerts
-                    </div>
-                    {state.notifications.map((n) => (
+                {/* New & Earlier Notifications with Mark Read & Clear Controls */}
+                {(() => {
+                  const newNotifs = state.notifications.filter((n) => !n.read);
+                  const oldNotifs = state.notifications.filter((n) => n.read);
+                  const renderNotifRow = (n: (typeof state.notifications)[number], isNew: boolean) => (
+                    <div
+                      key={n.id}
+                      onClick={() => {
+                        markNotifRead(n.id);
+                        setPage(n.page);
+                        setShowNotifs(false);
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        background: isNew ? 'var(--accent-soft)' : 'var(--bg-surface-soft)',
+                        border: isNew
+                          ? '1.5px solid var(--accent-primary)'
+                          : '1px solid var(--border-subtle)',
+                        borderRadius: 16,
+                        padding: '11px 12px',
+                        cursor: 'pointer',
+                        opacity: isNew ? 1 : 0.78,
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            {isNew && (
+                              <span
+                                style={{
+                                  width: 7,
+                                  height: 7,
+                                  borderRadius: '50%',
+                                  background: 'var(--accent-primary)',
+                                  flexShrink: 0,
+                                }}
+                              />
+                            )}
+                            {n.title}
+                          </span>
+                          <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+                            {n.time}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 3 }}>
+                          {n.body}
+                        </div>
+                      </div>
                       <button
-                        key={n.id}
-                        onClick={() => {
-                          setPage(n.page);
-                          setShowNotifs(false);
+                        type="button"
+                        aria-label="Clear notification"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          dismissNotif(n.id);
                         }}
                         style={{
-                          textAlign: 'left',
-                          background: 'var(--bg-surface-soft)',
-                          border: '1px solid var(--border-subtle)',
-                          borderRadius: 16,
-                          padding: '11px 13px',
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--text-muted)',
+                          padding: 2,
                           cursor: 'pointer',
-                          fontFamily: 'inherit',
-                          color: 'var(--text-primary)',
+                          flexShrink: 0,
+                          display: 'inline-flex',
+                          alignItems: 'center',
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: '0.82rem' }}>
-                          <span>{n.title}</span>
-                          <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{n.time}</span>
-                        </div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 3 }}>{n.body}</div>
+                        <X size={14} />
                       </button>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  );
+
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {state.notifications.length > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            Alerts ({state.notifications.length})
+                          </span>
+                          <div style={{ display: 'flex', gap: 10 }}>
+                            {newNotifs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={markAllNotifsRead}
+                                style={{
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: 'var(--accent-primary)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  padding: 0,
+                                  fontFamily: 'inherit',
+                                }}
+                              >
+                                Mark all read
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={clearAllNotifs}
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                color: '#e11d48',
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                padding: 0,
+                                fontFamily: 'inherit',
+                              }}
+                            >
+                              Clear all
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {newNotifs.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                          <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--accent-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            New · {newNotifs.length}
+                          </div>
+                          {newNotifs.map((n) => renderNotifRow(n, true))}
+                        </div>
+                      )}
+
+                      {oldNotifs.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                          <div style={{ fontSize: '0.68rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            Earlier · {oldNotifs.length}
+                          </div>
+                          {oldNotifs.map((n) => renderNotifRow(n, false))}
+                        </div>
+                      )}
+
+                      {state.notifications.length === 0 && (
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center', padding: '10px 0' }}>
+                          No alerts right now ✨
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <button
                   className="btn-soft"
