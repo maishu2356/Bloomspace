@@ -31,7 +31,7 @@ interface QuotesPageProps {
 }
 
 const LOGO_LETTERS = [
-  { ch: 'b', color: '#e95d8f' },
+  { ch: 'B', color: '#e95d8f' },
   { ch: 'l', color: '#f07b67' },
   { ch: 'o', color: '#e6a64d' },
   { ch: 'o', color: '#9c6848' },
@@ -310,7 +310,7 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
             ))}
           </div>
           <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-            bloom scrolling
+            Bloom scrolling
           </span>
         </div>
 
