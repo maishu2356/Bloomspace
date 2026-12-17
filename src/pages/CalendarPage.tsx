@@ -844,7 +844,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
             <form onSubmit={handleCreateOrSave} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
               <input
                 className="input-field"
-                placeholder="Title (e.g., Udemy Course, CAPSTONE, Mom's Birthday)"
+                placeholder="Add title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
