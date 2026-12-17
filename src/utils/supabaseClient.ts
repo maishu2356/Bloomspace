@@ -6,11 +6,44 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wh3XSwgv_ncnwsPsVG9k8g_W
 const DEVICE_ID_KEY = 'bloomspace_device_id_v1';
 const GEO_CACHE_KEY = 'bloomspace_geo_v1';
 
-// Detect password recovery redirect BEFORE createClient() consumes/clears the URL hash
-export const INITIAL_IS_RECOVERY =
-  typeof window !== 'undefined' &&
-  (window.location.hash.includes('type=recovery') ||
-    window.location.search.includes('type=recovery'));
+// Detect password recovery redirect BEFORE createClient() consumes/clears the URL hash/code
+export const INITIAL_IS_RECOVERY = (() => {
+  if (typeof window === 'undefined') return false;
+  if (
+    window.location.hash.includes('type=recovery') ||
+    window.location.search.includes('type=recovery')
+  ) {
+    return true;
+  }
+  try {
+    if (
+      window.location.search.includes('code=') &&
+      sessionStorage.getItem('bloom_pending_recovery') === '1'
+    ) {
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+})();
+
+function formatAuthError(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Incorrect email or password. Double-check or tap "Forgot password?" below.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Too many email requests in a short time. Please wait a few minutes and try again.';
+  }
+  if (lower.includes('already registered')) {
+    return 'An account with this email already exists. Switch to "Sign In" instead.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Please confirm your email first — check your inbox or spam folder.';
+  }
+  return raw;
+}
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
@@ -125,7 +158,7 @@ export async function signUpWithCloud(params: {
   });
 
   if (error) {
-    return { ok: false, message: error.message };
+    return { ok: false, message: formatAuthError(error.message) };
   }
 
   const user = data.user;
@@ -159,7 +192,7 @@ export async function signInWithCloud(email: string, password: string): Promise<
   });
 
   if (error) {
-    return { ok: false, message: error.message };
+    return { ok: false, message: formatAuthError(error.message) };
   }
 
   return {
@@ -182,15 +215,35 @@ export async function sendPasswordResetEmail(
     return { ok: false, message: 'Please enter your email address first.' };
   }
   const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  try {
+    sessionStorage.setItem('bloom_pending_recovery', '1');
+  } catch {
+    // ignore
+  }
   const { error } = await supabase.auth.resetPasswordForEmail(clean, { redirectTo });
   if (error) {
-    return { ok: false, message: error.message };
+    return { ok: false, message: formatAuthError(error.message) };
   }
   return {
     ok: true,
     message:
-      'Reset link sent! Check your email inbox (or spam folder) and tap the link to set a new password.',
+      'Reset link sent! Open your email (check Spam/Promotions too) and tap the link to set your new password.',
   };
+}
+
+export async function verifyRecoveryOtp(
+  email: string,
+  token: string
+): Promise<{ ok: boolean; message: string }> {
+  const { error } = await supabase.auth.verifyOtp({
+    email: email.trim(),
+    token: token.trim(),
+    type: 'recovery',
+  });
+  if (error) {
+    return { ok: false, message: formatAuthError(error.message) };
+  }
+  return { ok: true, message: 'Code verified! Choose your new password.' };
 }
 
 export async function updateCloudPassword(
@@ -201,7 +254,12 @@ export async function updateCloudPassword(
   }
   const { error } = await supabase.auth.updateUser({ password: newPassword });
   if (error) {
-    return { ok: false, message: error.message };
+    return { ok: false, message: formatAuthError(error.message) };
+  }
+  try {
+    sessionStorage.removeItem('bloom_pending_recovery');
+  } catch {
+    // ignore
   }
   return { ok: true, message: 'Password updated! Welcome back 🌸' };
 }

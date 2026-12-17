@@ -5,7 +5,10 @@ import {
   CloudDownload,
   CloudUpload,
   Download,
+  Eye,
+  EyeOff,
   Github,
+  KeyRound,
   Lock,
   LogOut,
   Palette,
@@ -14,10 +17,13 @@ import {
   Type,
   Upload,
   User,
+  Volume2,
 } from 'lucide-react';
 import { AppSettings, AppState, FontId, ThemeId } from '../types';
 import { ALL_QUOTE_CATEGORIES, BONUS_QUOTE_CATEGORIES } from '../data/initialData';
 import { pullFromGitHubGist, pushToGitHubGist } from '../utils/githubSync';
+import { ALARM_TONES, AlarmToneId, playAlarmTone } from '../utils/alarmSounds';
+import { updateCloudPassword } from '../utils/supabaseClient';
 
 interface SettingsPageProps {
   state: AppState;
@@ -26,6 +32,8 @@ interface SettingsPageProps {
   onManualCloudSync: () => void;
   onSignOutCloud: () => void;
   onOpenCloudAuth: () => void;
+  onTriggerTestAlarm: () => void;
+  onTriggerTestNotif: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdatePeriodPin: (enabled: boolean, pinCode: string) => void;
   onReplaceState: (next: AppState) => void;
@@ -53,6 +61,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onManualCloudSync,
   onSignOutCloud,
   onOpenCloudAuth,
+  onTriggerTestAlarm,
+  onTriggerTestNotif,
   onUpdateSettings,
   onUpdatePeriodPin,
   onReplaceState,
@@ -63,6 +73,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [syncBusy, setSyncBusy] = useState(false);
   const [pinCode, setPinCode] = useState(state.period.pinCode);
   const [newTopic, setNewTopic] = useState('');
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [showPwNew, setShowPwNew] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const allTopics = Array.from(
@@ -190,45 +205,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
   };
 
-  const handleTestAlarm = () => {
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.22);
-      gain.gain.setValueAtTime(0.12, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.65);
-    } catch {
-      // ignore audio block
-    }
-
-    if ('Notification' in window && Notification.permission === 'granted') {
-      const title = 'BloomSpace Reminder 🌸';
-      const body = 'Your alarms & notifications are working!';
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.ready
-          .then((reg) => reg.showNotification(title, { body, icon: './icon-192.png' }))
-          .catch(() => new Notification(title, { body }));
-      } else {
-        new Notification(title, { body });
-      }
-      onToast('Test alarm & notification sent 🔔');
-    } else {
-      onToast('Alarm chime played! Tap Enable Notifications to also get popups 🔔');
-    }
-  };
-
   const notifPerm =
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported';
+  const currentAlarmTone: AlarmToneId = settings.alarmTone ?? 'bloom-chime';
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwNew.length < 6) {
+      onToast('Password must be at least 6 characters');
+      return;
+    }
+    if (pwNew !== pwConfirm) {
+      onToast('Passwords do not match');
+      return;
+    }
+    setPwBusy(true);
+    const res = await updateCloudPassword(pwNew);
+    setPwBusy(false);
+    onToast(res.message);
+    if (res.ok) {
+      setPwNew('');
+      setPwConfirm('');
+      setShowChangePw(false);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -275,6 +275,57 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <LogOut size={14} /> Sign Out
               </button>
             </div>
+            <button
+              className="btn-soft"
+              style={{ fontSize: '0.76rem', justifyContent: 'center' }}
+              onClick={() => setShowChangePw((s) => !s)}
+            >
+              <KeyRound size={13} /> {showChangePw ? 'Close Password Form' : 'Change Password'}
+            </button>
+            {showChangePw && (
+              <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showPwNew ? 'text' : 'password'}
+                    className="input-field"
+                    placeholder="New password (min 6 chars)"
+                    value={pwNew}
+                    onChange={(e) => setPwNew(e.target.value)}
+                    minLength={6}
+                    required
+                    style={{ paddingRight: 38 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwNew((s) => !s)}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showPwNew ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+                <input
+                  type={showPwNew ? 'text' : 'password'}
+                  className="input-field"
+                  placeholder="Confirm new password"
+                  value={pwConfirm}
+                  onChange={(e) => setPwConfirm(e.target.value)}
+                  minLength={6}
+                  required
+                />
+                <button type="submit" className="btn-primary" disabled={pwBusy} style={{ fontSize: '0.78rem' }}>
+                  {pwBusy ? 'Updating...' : 'Save New Password 🔑'}
+                </button>
+              </form>
+            )}
           </>
         ) : (
           <>
@@ -314,14 +365,60 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </span>
         </div>
         <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-          Get chime & popup alerts for your Calendar reminder times and Habit schedules.
+          Choose your alarm ringtone (tap any tone to preview) and test live alerts.
         </div>
+
+        {/* 5 Realistic Alarm Tones */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {ALARM_TONES.map((t) => {
+            const active = currentAlarmTone === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  onUpdateSettings({ alarmTone: t.id });
+                  playAlarmTone(t.id);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '9px 11px',
+                  borderRadius: 13,
+                  border: active ? '1.8px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
+                  background: active ? 'var(--accent-soft)' : 'var(--bg-surface-soft)',
+                  color: 'var(--text-primary)',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <span style={{ fontSize: '1.05rem' }}>{t.emoji}</span>
+                  <div>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 700 }}>{t.name}</div>
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>{t.desc}</div>
+                  </div>
+                </div>
+                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Volume2 size={13} /> {active ? 'Active' : 'Preview'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button className="btn-primary" style={{ fontSize: '0.78rem' }} onClick={handleEnableBrowserNotifs}>
+          <Bell size={14} /> {notifPerm === 'granted' ? 'Browser Popups Enabled ✓' : 'Enable Browser Notifications'}
+        </button>
+
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button className="btn-primary" style={{ fontSize: '0.78rem' }} onClick={handleEnableBrowserNotifs}>
-            <Bell size={14} /> {notifPerm === 'granted' ? 'Notifications On' : 'Enable Alerts'}
+          <button className="btn-soft" style={{ fontSize: '0.76rem' }} onClick={onTriggerTestNotif}>
+            🔔 Test Notification
           </button>
-          <button className="btn-soft" style={{ fontSize: '0.78rem' }} onClick={handleTestAlarm}>
-            🔔 Test Alarm
+          <button className="btn-soft" style={{ fontSize: '0.76rem' }} onClick={onTriggerTestAlarm}>
+            ⏰ Test Alarm
           </button>
         </div>
       </div>

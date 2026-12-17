@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Cloud, KeyRound, Lock, Mail, Sparkles, User, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Cloud, Eye, EyeOff, KeyRound, Lock, Mail, Sparkles, User, X } from 'lucide-react';
 import {
   loadCloudState,
   sendPasswordResetEmail,
   signInWithCloud,
   signUpWithCloud,
+  updateCloudPassword,
+  verifyRecoveryOtp,
 } from '../utils/supabaseClient';
 import { AppState } from '../types';
 
@@ -80,6 +82,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [gender, setGender] = useState<'female' | 'male' | 'other' | ''>(initialGender || '');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpVerified, setOtpVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
@@ -94,6 +102,45 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setAuthInfo(null);
 
     if (authMode === 'forgot') {
+      if (otpVerified) {
+        if (password.length < 6) {
+          setAuthError('New password must be at least 6 characters.');
+          return;
+        }
+        if (password !== confirmPassword) {
+          setAuthError('Passwords do not match.');
+          return;
+        }
+        setBusy(true);
+        const res = await updateCloudPassword(password);
+        setBusy(false);
+        if (!res.ok) {
+          setAuthError(res.message);
+          return;
+        }
+        setAuthInfo('Password updated! You can sign in with your new password now 🌸');
+        setOtpVerified(false);
+        setResetSent(false);
+        setOtpCode('');
+        setPassword('');
+        setConfirmPassword('');
+        setAuthMode('signin');
+        return;
+      }
+
+      if (resetSent && otpCode.trim().length >= 6) {
+        setBusy(true);
+        const res = await verifyRecoveryOtp(email.trim(), otpCode.trim());
+        setBusy(false);
+        if (!res.ok) {
+          setAuthError(res.message);
+          return;
+        }
+        setOtpVerified(true);
+        setAuthInfo(res.message);
+        return;
+      }
+
       if (!email.trim()) {
         setAuthError('Please enter your email address to receive a reset link.');
         return;
@@ -104,6 +151,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       if (!res.ok) {
         setAuthError(res.message);
       } else {
+        setResetSent(true);
         setAuthInfo(res.message);
       }
       return;
@@ -112,6 +160,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     if (authMode === 'signup') {
       if (!name.trim() || !gender || !email.trim() || password.length < 6) {
         setAuthError('Please fill in your name, gender, email, and a password (6+ characters).');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setAuthError('Passwords do not match. Tap the eye icon to double-check.');
         return;
       }
       setBusy(true);
@@ -398,17 +450,35 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               />
             </div>
 
-            {authMode !== 'forgot' && (
+            {authMode === 'forgot' && resetSent && !otpVerified && (
+              <div>
+                <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  Or enter 6-digit code from email (optional)
+                </label>
+                <input
+                  className="input-field"
+                  placeholder="Enter recovery code if shown in email"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  style={{ marginTop: 3, letterSpacing: '0.12em' }}
+                />
+              </div>
+            )}
+
+            {(authMode !== 'forgot' || otpVerified) && (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Lock size={12} /> Password * {authMode === 'signup' && '(min 6 characters)'}
+                    <Lock size={12} /> {otpVerified ? 'New Password * (min 6 chars)' : `Password * ${authMode === 'signup' ? '(min 6 characters)' : ''}`}
                   </label>
                   {authMode === 'signin' && (
                     <button
                       type="button"
                       onClick={() => {
                         setAuthMode('forgot');
+                        setResetSent(false);
+                        setOtpVerified(false);
+                        setOtpCode('');
                         setAuthError(null);
                         setAuthInfo(null);
                       }}
@@ -427,16 +497,78 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     </button>
                   )}
                 </div>
-                <input
-                  type="password"
-                  className="input-field"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={6}
-                  required
-                  style={{ marginTop: 3 }}
-                />
+                <div style={{ position: 'relative', marginTop: 3 }}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="input-field"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={6}
+                    required
+                    style={{ paddingRight: 40 }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((s) => !s)}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      padding: 4,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(authMode === 'signup' || otpVerified) && (
+              <div>
+                <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Lock size={12} /> Confirm Password *
+                </label>
+                <div style={{ position: 'relative', marginTop: 3 }}>
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    className="input-field"
+                    placeholder="Re-enter password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    minLength={6}
+                    required
+                    style={{ paddingRight: 40 }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    onClick={() => setShowConfirmPassword((s) => !s)}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      padding: 4,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -463,7 +595,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 : authMode === 'signup'
                 ? 'Create Account & Sync ☁️'
                 : authMode === 'forgot'
-                ? 'Send Reset Link ✉️'
+                ? otpVerified
+                  ? 'Save New Password 🔑'
+                  : resetSent && otpCode.trim().length >= 6
+                  ? 'Verify Code →'
+                  : resetSent
+                  ? 'Resend Reset Link ✉️'
+                  : 'Send Reset Link ✉️'
                 : 'Sign In & Restore Data ☁️'}
               {!busy && <ChevronRight size={16} />}
             </button>
@@ -474,6 +612,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 className="btn-soft"
                 onClick={() => {
                   setAuthMode('signin');
+                  setResetSent(false);
+                  setOtpVerified(false);
+                  setOtpCode('');
                   setAuthError(null);
                   setAuthInfo(null);
                 }}

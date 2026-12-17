@@ -176,6 +176,7 @@ export interface AppSettings {
   customCategories?: string[];
   calendarTypes?: CalendarTypeSpec[];
   habitCategories?: string[];
+  alarmTone?: 'bloom-chime' | 'radar-classic' | 'soft-bell' | 'digital-beep' | 'zen-harp';
   notificationsEnabled: boolean;
   profile: UserProfile;
   githubSync: GitHubSyncConfig;

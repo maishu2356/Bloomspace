@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlarmClock, Bell, KeyRound, Lock, Menu, Moon, Sun, X } from 'lucide-react';
+import { AlarmClock, Bell, Eye, EyeOff, KeyRound, Lock, Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AppSettings,
   AppState,
@@ -38,6 +38,7 @@ import {
   syncUserToSupabase,
   updateCloudPassword,
 } from './utils/supabaseClient';
+import { ALARM_TONES, playAlarmTone, playNotificationPing } from './utils/alarmSounds';
 
 const STORAGE_KEY = 'bloomspace_state_v3';
 const ONBOARDING_KEY = 'bloomspace_onboarded_v3';
@@ -92,8 +93,16 @@ export const App: React.FC = () => {
   const [showResetPassword, setShowResetPassword] = useState(INITIAL_IS_RECOVERY);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showResetPw, setShowResetPw] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetBusy, setResetBusy] = useState(false);
+  const [activeBanner, setActiveBanner] = useState<{
+    title: string;
+    body: string;
+    page: PageId;
+    time: string;
+  } | null>(null);
+  const bannerTimerRef = useRef<number | null>(null);
   const [ringingAlarm, setRingingAlarm] = useState<{
     id: string;
     title: string;
@@ -107,35 +116,23 @@ export const App: React.FC = () => {
   const stateRef = useRef<AppState>(state);
   stateRef.current = state;
 
+  const showNotificationBanner = (title: string, body: string, targetPage: PageId) => {
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setActiveBanner({ title, body, page: targetPage, time });
+    if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
+    bannerTimerRef.current = window.setTimeout(() => {
+      setActiveBanner(null);
+    }, 6000);
+  };
+
   // Looping attention-grabbing ringtone while an alarm is actively ringing
   useEffect(() => {
     if (!ringingAlarm) return;
-    const playAlarmRing = () => {
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const ctx = new AudioCtx();
-        const notes = [880, 1046.5, 880, 1174.66];
-        notes.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          const t0 = ctx.currentTime + i * 0.17;
-          osc.frequency.setValueAtTime(freq, t0);
-          gain.gain.setValueAtTime(0.16, t0);
-          gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(t0);
-          osc.stop(t0 + 0.16);
-        });
-      } catch {
-        // ignore audio block
-      }
-    };
-    playAlarmRing();
-    const id = window.setInterval(playAlarmRing, 2100);
+    const tone = stateRef.current.settings.alarmTone ?? 'bloom-chime';
+    playAlarmTone(tone);
+    const id = window.setInterval(() => {
+      playAlarmTone(stateRef.current.settings.alarmTone ?? 'bloom-chime');
+    }, 2000);
     return () => window.clearInterval(id);
   }, [ringingAlarm]);
 
@@ -178,12 +175,20 @@ export const App: React.FC = () => {
       }
     };
 
-    const fireReminder = (key: string, title: string, body: string, targetPage: PageId) => {
+    const fireReminder = (
+      key: string,
+      title: string,
+      body: string,
+      targetPage: PageId,
+      isAlarm = false
+    ) => {
       if (firedRemindersRef.current.has(key)) return;
       firedRemindersRef.current.add(key);
 
-      playGentleChime();
-      triggerToast(`⏰ ${title}`);
+      if (!isAlarm) {
+        playNotificationPing();
+        showNotificationBanner(title, body, targetPage);
+      }
 
       setState((prev) => ({
         ...prev,
@@ -256,9 +261,10 @@ export const App: React.FC = () => {
           }
           fireReminder(
             evKey,
-            `${ev.alertType === 'alarm' ? 'Alarm: ' : 'Reminder: '}${ev.title}`,
+            `${ev.alertType === 'alarm' ? 'Alarm: ' : ''}${ev.title}`,
             ev.notes || `Scheduled for ${hhmm}`,
-            'calendar'
+            'calendar',
+            ev.alertType === 'alarm'
           );
         }
       }
@@ -275,7 +281,7 @@ export const App: React.FC = () => {
               page: 'study',
             });
           }
-          fireReminder(almKey, `Study Alarm: ${alm.label}`, `Set for ${hhmm}`, 'study');
+          fireReminder(almKey, `Study Alarm: ${alm.label}`, `Set for ${hhmm}`, 'study', true);
         }
       }
 
@@ -885,6 +891,27 @@ export const App: React.FC = () => {
               onManualCloudSync={handleManualCloudSync}
               onSignOutCloud={handleSignOut}
               onOpenCloudAuth={() => setShowOnboarding(true)}
+              onTriggerTestNotif={() => {
+                playNotificationPing();
+                showNotificationBanner(
+                  "Bestie's Birthday 🎂",
+                  'Sample reminder popup — tap to open Calendar',
+                  'calendar'
+                );
+                if ('Notification' in window && Notification.permission === 'granted') {
+                  new Notification("BloomSpace · Bestie's Birthday 🎂", {
+                    body: 'Your notifications are working!',
+                  });
+                }
+              }}
+              onTriggerTestAlarm={() => {
+                setRingingAlarm({
+                  id: 'test-alarm',
+                  title: 'Weekly GMeet Call',
+                  subtitle: 'Calendar Alarm · Sample Preview',
+                  page: 'calendar',
+                });
+              }}
               onUpdateSettings={updateSettings}
               onUpdatePeriodPin={handleUpdatePeriodPin}
               onReplaceState={setState}
@@ -1164,69 +1191,168 @@ export const App: React.FC = () => {
           );
         })()}
 
-        {/* Attention-Grabbing Ringing Alarm Overlay */}
+        {/* Realistic Slide-Down Phone Notification Banner */}
+        {activeBanner && (
+          <div
+            onClick={() => {
+              setPage(activeBanner.page);
+              setActiveBanner(null);
+            }}
+            style={{
+              position: 'absolute',
+              top: 12,
+              left: 12,
+              right: 12,
+              zIndex: 97,
+              background: 'rgba(24, 30, 44, 0.94)',
+              backdropFilter: 'blur(14px)',
+              color: '#ffffff',
+              borderRadius: 20,
+              padding: '12px 14px',
+              boxShadow: '0 14px 36px rgba(0, 0, 0, 0.35)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 11,
+              cursor: 'pointer',
+              animation: 'fadeIn 0.22s ease',
+            }}
+          >
+            <img
+              src="./icon-192.png"
+              alt="BloomSpace"
+              style={{ width: 34, height: 34, borderRadius: 10, flexShrink: 0 }}
+            />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.66rem', color: 'rgba(255,255,255,0.68)', fontWeight: 700, letterSpacing: '0.04em' }}>
+                <span>BLOOMSPACE · REMINDER</span>
+                <span>{activeBanner.time}</span>
+              </div>
+              <div style={{ fontWeight: 800, fontSize: '0.86rem', marginTop: 2 }}>{activeBanner.title}</div>
+              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.82)', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {activeBanner.body}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveBanner(null);
+              }}
+              style={{
+                border: 'none',
+                background: 'rgba(255,255,255,0.12)',
+                color: '#fff',
+                width: 24,
+                height: 24,
+                borderRadius: '50%',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
+        {/* Realistic Phone-Style Ringing Alarm Overlay */}
         {ringingAlarm && (
           <div
             style={{
               position: 'absolute',
               inset: 0,
               zIndex: 99,
-              background: 'rgba(15, 23, 42, 0.78)',
-              backdropFilter: 'blur(8px)',
+              background: 'linear-gradient(170deg, rgba(15, 23, 42, 0.94) 0%, rgba(45, 22, 48, 0.95) 100%)',
+              backdropFilter: 'blur(12px)',
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'center',
-              padding: 20,
+              justifyContent: 'space-between',
+              padding: '54px 24px 36px',
+              color: '#ffffff',
+              textAlign: 'center',
             }}
           >
-            <div
-              className="card"
-              style={{
-                width: '100%',
-                maxWidth: 330,
-                borderRadius: 28,
-                padding: '26px 20px 20px',
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 14,
-                boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
-              }}
-            >
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+              <span
+                style={{
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.14em',
+                  textTransform: 'uppercase',
+                  color: '#f9a8d4',
+                  background: 'rgba(244, 114, 182, 0.16)',
+                  padding: '5px 12px',
+                  borderRadius: 999,
+                }}
+              >
+                ⏰ BloomSpace Alarm
+              </span>
+              <div style={{ fontSize: '3.2rem', fontWeight: 800, letterSpacing: '0.02em', fontVariantNumeric: 'tabular-nums', marginTop: 6 }}>
+                {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'rgba(255,255,255,0.68)' }}>
+                Tone: {ALARM_TONES.find((t) => t.id === (state.settings.alarmTone ?? 'bloom-chime'))?.name}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
               <div
                 style={{
-                  width: 64,
-                  height: 64,
+                  width: 96,
+                  height: 96,
                   borderRadius: '50%',
-                  margin: '0 auto',
-                  background: 'var(--accent-soft)',
-                  color: 'var(--accent-primary)',
+                  background: 'rgba(232, 127, 165, 0.22)',
+                  boxShadow: '0 0 0 14px rgba(232, 127, 165, 0.10), 0 0 0 28px rgba(232, 127, 165, 0.05)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  color: '#f9a8d4',
                 }}
               >
-                <AlarmClock size={32} />
+                <AlarmClock size={42} />
               </div>
               <div>
-                <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--accent-primary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  Alarm Ringing
-                </div>
-                <h2 style={{ margin: '4px 0 0', fontSize: '1.25rem', fontWeight: 800 }}>
+                <h2 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800, color: '#ffffff' }}>
                   {ringingAlarm.title}
                 </h2>
-                <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                <p style={{ margin: '6px 0 0', fontSize: '0.84rem', color: 'rgba(255,255,255,0.76)' }}>
                   {ringingAlarm.subtitle}
                 </p>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button className="btn-soft" onClick={handleSnoozeAlarm}>
-                  Snooze 5m
-                </button>
-                <button className="btn-primary" onClick={handleDismissAlarm}>
-                  Stop Alarm
-                </button>
-              </div>
+            </div>
+
+            <div style={{ width: '100%', maxWidth: 300, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                className="btn-primary"
+                onClick={handleDismissAlarm}
+                style={{
+                  padding: '14px 18px',
+                  borderRadius: 999,
+                  fontSize: '0.95rem',
+                  fontWeight: 800,
+                  boxShadow: '0 10px 28px rgba(232, 127, 165, 0.45)',
+                }}
+              >
+                Stop Alarm
+              </button>
+              <button
+                className="btn-soft"
+                onClick={handleSnoozeAlarm}
+                style={{
+                  padding: '12px 18px',
+                  borderRadius: 999,
+                  background: 'rgba(255,255,255,0.12)',
+                  color: '#ffffff',
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  fontSize: '0.86rem',
+                }}
+              >
+                Snooze 5 minutes
+              </button>
             </div>
           </div>
         )}
@@ -1347,16 +1473,35 @@ export const App: React.FC = () => {
                 <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Lock size={12} /> New Password (min 6 characters)
                 </label>
-                <input
-                  type="password"
-                  className="input-field"
-                  placeholder="••••••••"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  minLength={6}
-                  required
-                  style={{ marginTop: 3 }}
-                />
+                <div style={{ position: 'relative', marginTop: 3 }}>
+                  <input
+                    type={showResetPw ? 'text' : 'password'}
+                    className="input-field"
+                    placeholder="••••••••"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    minLength={6}
+                    required
+                    style={{ paddingRight: 38 }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showResetPw ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowResetPw((s) => !s)}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showResetPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </div>
 
               <div>
@@ -1364,7 +1509,7 @@ export const App: React.FC = () => {
                   <Lock size={12} /> Confirm New Password
                 </label>
                 <input
-                  type="password"
+                  type={showResetPw ? 'text' : 'password'}
                   className="input-field"
                   placeholder="••••••••"
                   value={confirmPassword}
