@@ -55,7 +55,18 @@ const DAY_BUTTONS = [
   { label: 'Su', val: 0 },
 ];
 
-const DEFAULT_HABIT_CATEGORIES = ['All', 'morning', 'study', 'wellness', 'detox'];
+const DEFAULT_HABIT_CATEGORIES = [
+  'All',
+  'morning',
+  'study',
+  'fitness',
+  'wellness',
+  'self-care',
+  'detox',
+  'work',
+  'night',
+  'personal',
+];
 
 const PRIORITY_META: Record<HabitPriorityLevel, { color: string; label: string; rank: number }> = {
   high: { color: '#f43f5e', label: 'High', rank: 3 },
@@ -67,8 +78,13 @@ const PRIORITY_META: Record<HabitPriorityLevel, { color: string; label: string; 
 const CATEGORY_ICON_BG: Record<string, string> = {
   morning: 'rgba(251, 191, 36, 0.16)',
   study: 'rgba(102, 126, 234, 0.15)',
+  fitness: 'rgba(249, 115, 22, 0.15)',
   wellness: 'rgba(16, 185, 129, 0.15)',
+  'self-care': 'rgba(244, 114, 182, 0.16)',
   detox: 'rgba(228, 114, 157, 0.16)',
+  work: 'rgba(59, 130, 246, 0.15)',
+  night: 'rgba(139, 92, 246, 0.16)',
+  personal: 'rgba(20, 184, 166, 0.15)',
 };
 
 function getHabitPriority(h: Habit): HabitPriorityLevel {
@@ -115,6 +131,9 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   const [calMonth, setCalMonth] = useState(() => parseDateKey(todayKey).getMonth());
   const [ritualFilter, setRitualFilter] = useState<'all' | 'weekday' | 'weekend'>('all');
   const [activeCategory, setActiveCategory] = useState<string>('All');
+  const [customHabitCategories, setCustomHabitCategories] = useState<string[]>([]);
+  const [showQuickAddCat, setShowQuickAddCat] = useState(false);
+  const [quickCatInput, setQuickCatInput] = useState('');
   const [expandedHabitId, setExpandedHabitId] = useState<string | null>(null);
   const [newSubtaskInput, setNewSubtaskInput] = useState('');
   const [showCompletedDrawer, setShowCompletedDrawer] = useState(true);
@@ -159,8 +178,8 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
 
   const availableCategories = useMemo(() => {
     const fromHabits = activeHabits.map((h) => h.category);
-    return Array.from(new Set([...DEFAULT_HABIT_CATEGORIES, ...fromHabits]));
-  }, [activeHabits]);
+    return Array.from(new Set([...DEFAULT_HABIT_CATEGORIES, ...customHabitCategories, ...fromHabits]));
+  }, [activeHabits, customHabitCategories]);
 
   // Compute soft pastel ring style for a given date
   const getDayRingStyle = (dateKey: string) => {
@@ -477,7 +496,11 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
     return 'var(--heat-3)';
   };
 
-  const formatCatLabel = (c: string) => c.charAt(0).toUpperCase() + c.slice(1);
+  const formatCatLabel = (c: string) =>
+    c
+      .split('-')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
 
   const renderHabitPill = (habit: Habit) => {
     const status = habit.logs[selectedDate];
@@ -894,8 +917,8 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
       {/* TODAY VIEW */}
       {view === 'today' && (
         <>
-          {/* Category Filter Bar */}
-          <div className="h-scroll">
+          {/* Category Filter Bar + Quick Add Custom Category */}
+          <div className="h-scroll" style={{ alignItems: 'center' }}>
             {availableCategories.map((cat) => (
               <button
                 key={cat}
@@ -906,7 +929,51 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                 {formatCatLabel(cat)}
               </button>
             ))}
+            <button
+              title="Add custom category"
+              className="pill-chip"
+              style={{
+                padding: '4px 10px',
+                fontSize: '0.74rem',
+                border: '1.5px dashed var(--accent-primary)',
+                color: 'var(--accent-primary)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+              }}
+              onClick={() => setShowQuickAddCat((s) => !s)}
+            >
+              <Plus size={12} /> Add
+            </button>
           </div>
+
+          {showQuickAddCat && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const clean = quickCatInput.trim().toLowerCase();
+                if (!clean) return;
+                setCustomHabitCategories((p) => (p.includes(clean) ? p : [...p, clean]));
+                setActiveCategory(clean);
+                setCategory(clean);
+                setQuickCatInput('');
+                setShowQuickAddCat(false);
+                onToast(`Category "${formatCatLabel(clean)}" added ✨`);
+              }}
+              style={{ display: 'flex', gap: 6 }}
+            >
+              <input
+                className="input-field"
+                style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                placeholder="New category (e.g., Reading, Skincare, Coding)..."
+                value={quickCatInput}
+                onChange={(e) => setQuickCatInput(e.target.value)}
+              />
+              <button type="submit" className="btn-primary" style={{ padding: '7px 12px', fontSize: '0.76rem' }}>
+                Add
+              </button>
+            </form>
+          )}
 
           {/* Daily Progress Hero Card + Quick Actions */}
           {(() => {
