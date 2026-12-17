@@ -968,6 +968,17 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                     >
                       Add
                     </button>
+                    <button
+                      type="button"
+                      className="btn-soft"
+                      style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                      onClick={() => {
+                        setNewTypeInput('');
+                        setShowAddType(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
                   </div>
                   {DEFAULT_CAL_TYPES.some((d) => !calTypes.some((c) => c.id === d.id)) && (
                     <button

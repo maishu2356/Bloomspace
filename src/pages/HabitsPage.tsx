@@ -1036,6 +1036,17 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                 <button type="submit" className="btn-primary" style={{ padding: '7px 12px', fontSize: '0.76rem' }}>
                   Add
                 </button>
+                <button
+                  type="button"
+                  className="btn-soft"
+                  style={{ padding: '7px 10px', fontSize: '0.76rem' }}
+                  onClick={() => {
+                    setQuickCatInput('');
+                    setShowQuickAddCat(false);
+                  }}
+                >
+                  Cancel
+                </button>
               </form>
               {DEFAULT_HABIT_TABS.some((d) => !habitTabs.includes(d)) && (
                 <button
