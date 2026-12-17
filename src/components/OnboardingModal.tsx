@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { Check, ChevronRight, Cloud, Lock, Mail, Sparkles, User, X } from 'lucide-react';
-import { loadCloudState, signInWithCloud, signUpWithCloud } from '../utils/supabaseClient';
+import { ArrowLeft, Check, ChevronRight, Cloud, KeyRound, Lock, Mail, Sparkles, User, X } from 'lucide-react';
+import {
+  loadCloudState,
+  sendPasswordResetEmail,
+  signInWithCloud,
+  signUpWithCloud,
+} from '../utils/supabaseClient';
 import { AppState } from '../types';
 
 interface OnboardingModalProps {
@@ -70,7 +75,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 }) => {
   // Step 0 = Mandatory Account / Profile Setup; Steps 1..4 = App Guide Slides
   const [step, setStep] = useState(0);
-  const [authMode, setAuthMode] = useState<'signup' | 'signin'>('signup');
+  const [authMode, setAuthMode] = useState<'signup' | 'signin' | 'forgot'>('signup');
   const [name, setName] = useState(initialName || '');
   const [gender, setGender] = useState<'female' | 'male' | 'other' | ''>(initialGender || '');
   const [email, setEmail] = useState(initialEmail);
@@ -87,6 +92,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     e.preventDefault();
     setAuthError(null);
     setAuthInfo(null);
+
+    if (authMode === 'forgot') {
+      if (!email.trim()) {
+        setAuthError('Please enter your email address to receive a reset link.');
+        return;
+      }
+      setBusy(true);
+      const res = await sendPasswordResetEmail(email.trim());
+      setBusy(false);
+      if (!res.ok) {
+        setAuthError(res.message);
+      } else {
+        setAuthInfo(res.message);
+      }
+      return;
+    }
 
     if (authMode === 'signup') {
       if (!name.trim() || !gender || !email.trim() || password.length < 6) {
@@ -235,73 +256,89 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   justifyContent: 'center',
                 }}
               >
-                {authMode === 'signup' ? <User size={24} /> : <Cloud size={24} />}
+                {authMode === 'signup' ? (
+                  <User size={24} />
+                ) : authMode === 'forgot' ? (
+                  <KeyRound size={24} />
+                ) : (
+                  <Cloud size={24} />
+                )}
               </div>
               <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
-                {authMode === 'signup' ? 'Create Your BloomSpace Account' : 'Welcome Back 🌸'}
+                {authMode === 'signup'
+                  ? 'Create Your BloomSpace Account'
+                  : authMode === 'forgot'
+                  ? 'Reset Your Password 🔑'
+                  : 'Welcome Back 🌸'}
               </h2>
               <p style={{ margin: '3px 0 0', fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
                 {authMode === 'signup'
                   ? 'Protects & syncs your data even if you reinstall or switch phones.'
+                  : authMode === 'forgot'
+                  ? 'Enter your email and we will send you a password reset link.'
                   : 'Sign in to restore your habits, calendar & cycle data.'}
               </p>
             </div>
 
             {/* Mode Switcher: Create Account | Sign In */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 4,
-                padding: 3,
-                borderRadius: 12,
-                background: 'var(--bg-surface-soft)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('signup');
-                  setAuthError(null);
-                }}
+            {authMode !== 'forgot' && (
+              <div
                 style={{
-                  border: 'none',
-                  borderRadius: 9,
-                  padding: '7px 4px',
-                  fontSize: '0.76rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  background: authMode === 'signup' ? 'var(--bg-surface)' : 'transparent',
-                  color: authMode === 'signup' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  boxShadow: authMode === 'signup' ? 'var(--shadow-soft)' : 'none',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 4,
+                  padding: 3,
+                  borderRadius: 12,
+                  background: 'var(--bg-surface-soft)',
+                  border: '1px solid var(--border-subtle)',
                 }}
               >
-                Create Account
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('signin');
-                  setAuthError(null);
-                }}
-                style={{
-                  border: 'none',
-                  borderRadius: 9,
-                  padding: '7px 4px',
-                  fontSize: '0.76rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  background: authMode === 'signin' ? 'var(--bg-surface)' : 'transparent',
-                  color: authMode === 'signin' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  boxShadow: authMode === 'signin' ? 'var(--shadow-soft)' : 'none',
-                }}
-              >
-                Sign In
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setAuthError(null);
+                    setAuthInfo(null);
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: 9,
+                    padding: '7px 4px',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                    background: authMode === 'signup' ? 'var(--bg-surface)' : 'transparent',
+                    color: authMode === 'signup' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    boxShadow: authMode === 'signup' ? 'var(--shadow-soft)' : 'none',
+                  }}
+                >
+                  Create Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signin');
+                    setAuthError(null);
+                    setAuthInfo(null);
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: 9,
+                    padding: '7px 4px',
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                    background: authMode === 'signin' ? 'var(--bg-surface)' : 'transparent',
+                    color: authMode === 'signin' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    boxShadow: authMode === 'signin' ? 'var(--shadow-soft)' : 'none',
+                  }}
+                >
+                  Sign In
+                </button>
+              </div>
+            )}
 
             {authMode === 'signup' && (
               <>
@@ -361,21 +398,47 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               />
             </div>
 
-            <div>
-              <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Lock size={12} /> Password * (min 6 characters)
-              </label>
-              <input
-                type="password"
-                className="input-field"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={6}
-                required
-                style={{ marginTop: 3 }}
-              />
-            </div>
+            {authMode !== 'forgot' && (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Lock size={12} /> Password * {authMode === 'signup' && '(min 6 characters)'}
+                  </label>
+                  {authMode === 'signin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('forgot');
+                        setAuthError(null);
+                        setAuthInfo(null);
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--accent-primary)',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="password"
+                  className="input-field"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={6}
+                  required
+                  style={{ marginTop: 3 }}
+                />
+              </div>
+            )}
 
             {authError && (
               <div style={{ background: 'rgba(225, 29, 72, 0.1)', color: '#e11d48', padding: '8px 10px', borderRadius: 10, fontSize: '0.74rem', fontWeight: 600 }}>
@@ -399,9 +462,26 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 ? 'Please wait...'
                 : authMode === 'signup'
                 ? 'Create Account & Sync ☁️'
+                : authMode === 'forgot'
+                ? 'Send Reset Link ✉️'
                 : 'Sign In & Restore Data ☁️'}
               {!busy && <ChevronRight size={16} />}
             </button>
+
+            {authMode === 'forgot' && (
+              <button
+                type="button"
+                className="btn-soft"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setAuthError(null);
+                  setAuthInfo(null);
+                }}
+                style={{ fontSize: '0.78rem', justifyContent: 'center' }}
+              >
+                <ArrowLeft size={14} /> Back to Sign In
+              </button>
+            )}
           </form>
         ) : (
           <>

@@ -168,6 +168,38 @@ export async function signOutCloud(): Promise<void> {
   await supabase.auth.signOut();
 }
 
+export async function sendPasswordResetEmail(
+  email: string
+): Promise<{ ok: boolean; message: string }> {
+  const clean = email.trim();
+  if (!clean) {
+    return { ok: false, message: 'Please enter your email address first.' };
+  }
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  const { error } = await supabase.auth.resetPasswordForEmail(clean, { redirectTo });
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+  return {
+    ok: true,
+    message:
+      'Reset link sent! Check your email inbox (or spam folder) and tap the link to set a new password.',
+  };
+}
+
+export async function updateCloudPassword(
+  newPassword: string
+): Promise<{ ok: boolean; message: string }> {
+  if (newPassword.length < 6) {
+    return { ok: false, message: 'Password must be at least 6 characters.' };
+  }
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+  return { ok: true, message: 'Password updated! Welcome back 🌸' };
+}
+
 export async function saveCloudState(
   userId: string,
   state: AppState

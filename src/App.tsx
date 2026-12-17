@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Menu, Moon, Sun, X } from 'lucide-react';
+import { Bell, KeyRound, Lock, Menu, Moon, Sun, X } from 'lucide-react';
 import {
   AppSettings,
   AppState,
@@ -34,6 +34,7 @@ import {
   signOutCloud,
   supabase,
   syncUserToSupabase,
+  updateCloudPassword,
 } from './utils/supabaseClient';
 
 const STORAGE_KEY = 'bloomspace_state_v3';
@@ -85,6 +86,11 @@ export const App: React.FC = () => {
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [cloudEmail, setCloudEmail] = useState<string | null>(null);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
   const syncTimerRef = useRef<number | null>(null);
   const skipNextCloudPushRef = useRef<boolean>(false);
   const firedRemindersRef = useRef<Set<string>>(new Set());
@@ -243,9 +249,22 @@ export const App: React.FC = () => {
     }, 1400);
   }, [state, cloudUserId]);
 
-  // Restore Supabase Auth session & cloud data on app load
+  // Restore Supabase Auth session & cloud data on app load + listen for PASSWORD_RECOVERY
   useEffect(() => {
     let mounted = true;
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setShowOnboarding(false);
+        setShowResetPassword(true);
+        if (session?.user) {
+          setCloudUserId(session.user.id);
+          setCloudEmail(session.user.email ?? null);
+        }
+      }
+    });
+
     supabase.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
       const user = data.session?.user;
@@ -272,9 +291,40 @@ export const App: React.FC = () => {
     });
     return () => {
       mounted = false;
+      authSub.subscription.unsubscribe();
       if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     };
   }, []);
+
+  const handleSaveNewPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetError(null);
+    if (newPassword.length < 6) {
+      setResetError('Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setResetError('Passwords do not match. Please re-enter.');
+      return;
+    }
+    setResetBusy(true);
+    const res = await updateCloudPassword(newPassword);
+    setResetBusy(false);
+    if (!res.ok) {
+      setResetError(res.message);
+      return;
+    }
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowResetPassword(false);
+    handleCompleteOnboarding();
+    try {
+      window.history.replaceState(null, '', window.location.pathname);
+    } catch {
+      // ignore
+    }
+    triggerToast(res.message);
+  };
 
   const handleManualCloudSync = async () => {
     if (!cloudUserId) {
@@ -911,6 +961,112 @@ export const App: React.FC = () => {
             }}
             onComplete={handleCompleteOnboarding}
           />
+        )}
+
+        {/* Set New Password Modal (after clicking email reset link) */}
+        {showResetPassword && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 98,
+              background: 'rgba(12, 18, 28, 0.68)',
+              backdropFilter: 'blur(6px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 16,
+            }}
+          >
+            <form
+              onSubmit={handleSaveNewPassword}
+              className="card"
+              style={{
+                width: '100%',
+                maxWidth: 350,
+                borderRadius: 26,
+                padding: '22px 18px 18px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 11,
+                boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
+              }}
+            >
+              <div style={{ textAlign: 'center' }}>
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 15,
+                    margin: '0 auto 8px',
+                    background: 'var(--accent-soft)',
+                    color: 'var(--accent-primary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <KeyRound size={22} />
+                </div>
+                <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+                  Set New Password 🔑
+                </h2>
+                <p style={{ margin: '4px 0 0', fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                  Choose a fresh password for your BloomSpace account.
+                </p>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Lock size={12} /> New Password (min 6 characters)
+                </label>
+                <input
+                  type="password"
+                  className="input-field"
+                  placeholder="••••••••"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  minLength={6}
+                  required
+                  style={{ marginTop: 3 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.71rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Lock size={12} /> Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  className="input-field"
+                  placeholder="••••••••"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  minLength={6}
+                  required
+                  style={{ marginTop: 3 }}
+                />
+              </div>
+
+              {resetError && (
+                <div style={{ background: 'rgba(225, 29, 72, 0.1)', color: '#e11d48', padding: '8px 10px', borderRadius: 10, fontSize: '0.74rem', fontWeight: 600 }}>
+                  {resetError}
+                </div>
+              )}
+
+              <button type="submit" className="btn-primary" disabled={resetBusy} style={{ opacity: resetBusy ? 0.65 : 1 }}>
+                {resetBusy ? 'Updating...' : 'Save New Password 🌸'}
+              </button>
+              <button
+                type="button"
+                className="btn-soft"
+                onClick={() => setShowResetPassword(false)}
+                style={{ fontSize: '0.76rem' }}
+              >
+                Cancel
+              </button>
+            </form>
+          </div>
         )}
 
         {/* Toast Notification */}
