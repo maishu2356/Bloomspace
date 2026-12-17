@@ -38,7 +38,14 @@ type CalViewMode = 'month' | 'week' | 'schedule';
 
 const COLOR_SWATCHES = ['#667eea', '#e87fa5', '#58b4ec', '#22c55e', '#f59e0b', '#e06449', '#64748b'];
 
-const EVENT_DEFAULT_COLORS: Record<CalendarEventType, string> = {
+const DEFAULT_CAL_TYPES: { id: string; label: string; emoji: string }[] = [
+  { id: 'event', label: 'Event', emoji: '📅' },
+  { id: 'course', label: 'Course', emoji: '🎓' },
+  { id: 'goal', label: 'Goal', emoji: '🎯' },
+  { id: 'reminder', label: 'Reminder', emoji: '🔔' },
+];
+
+const EVENT_DEFAULT_COLORS: Record<string, string> = {
   event: '#58b4ec',
   course: '#667eea',
   birthday: '#f59e0b',
@@ -97,15 +104,24 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [viewYear, setViewYear] = useState(todayDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(todayDate.getMonth());
   const [selectedDate, setSelectedDate] = useState(todayKey);
-  const [activeLayers, setActiveLayers] = useState<CalendarEventType[]>([
+  const [activeLayers, setActiveLayers] = useState<string[]>([
     'course',
     'goal',
     'event',
     'reminder',
     'birthday',
   ]);
+  const [customTypes, setCustomTypes] = useState<string[]>([]);
+  const [showAddType, setShowAddType] = useState(false);
+  const [newTypeInput, setNewTypeInput] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  const allCustomTypes = useMemo(() => {
+    const builtIn = new Set(['event', 'course', 'goal', 'reminder', 'birthday']);
+    const fromEvents = state.events.map((e) => e.type).filter((t) => !builtIn.has(t));
+    return Array.from(new Set([...customTypes, ...fromEvents]));
+  }, [customTypes, state.events]);
 
   // Add event form
   const [title, setTitle] = useState('');
@@ -121,10 +137,13 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const filteredEvents = useMemo(
     () =>
       state.events.filter((ev) => {
-        const normalizedType: CalendarEventType = ev.type === 'birthday' ? 'event' : ev.type;
+        const normalizedType = ev.type === 'birthday' ? 'event' : ev.type;
+        if (!['event', 'course', 'goal', 'reminder'].includes(normalizedType)) {
+          return activeLayers.includes(normalizedType) || !allCustomTypes.includes(normalizedType);
+        }
         return activeLayers.includes(normalizedType);
       }),
-    [state.events, activeLayers]
+    [state.events, activeLayers, allCustomTypes]
   );
 
   const monthCells = useMemo(() => getMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
@@ -346,23 +365,29 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
 
       {/* Calendar Layer Filters */}
       <div className="h-scroll">
-        {(
-          [
-            ['course', '🎓 Courses'],
-            ['goal', '🎯 Goals'],
-            ['reminder', '🔔 Reminders'],
-            ['event', '📅 Events'],
-          ] as [CalendarEventType, string][]
-        ).map(([layer, label]) => {
-          const on = activeLayers.includes(layer);
+        {DEFAULT_CAL_TYPES.map((item) => {
+          const on = activeLayers.includes(item.id);
           return (
             <button
-              key={layer}
+              key={item.id}
               className={`pill-chip ${on ? 'active' : ''}`}
               style={{ padding: '5px 11px', fontSize: '0.72rem' }}
-              onClick={() => toggleLayer(layer)}
+              onClick={() => toggleLayer(item.id)}
             >
-              {label}
+              {item.emoji} {item.label}s
+            </button>
+          );
+        })}
+        {allCustomTypes.map((ct) => {
+          const on = activeLayers.includes(ct);
+          return (
+            <button
+              key={ct}
+              className={`pill-chip ${on ? 'active' : ''}`}
+              style={{ padding: '5px 11px', fontSize: '0.72rem' }}
+              onClick={() => toggleLayer(ct)}
+            >
+              ✨ {ct}
             </button>
           );
         })}
@@ -810,29 +835,89 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 required
               />
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-                {(
-                  [
-                    ['event', 'Event'],
-                    ['course', 'Course'],
-                    ['goal', 'Goal'],
-                    ['reminder', 'Reminder'],
-                  ] as [CalendarEventType, string][]
-                ).map(([t, label]) => (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                {DEFAULT_CAL_TYPES.map((item) => (
                   <button
                     type="button"
-                    key={t}
-                    className={`pill-chip ${type === t ? 'active' : ''}`}
-                    style={{ fontSize: '0.75rem', padding: '7px 4px', textAlign: 'center' }}
+                    key={item.id}
+                    className={`pill-chip ${type === item.id ? 'active' : ''}`}
+                    style={{ fontSize: '0.75rem', padding: '7px 12px' }}
                     onClick={() => {
-                      setType(t);
-                      setColor(EVENT_DEFAULT_COLORS[t]);
+                      setType(item.id);
+                      setColor(EVENT_DEFAULT_COLORS[item.id] ?? '#667eea');
                     }}
                   >
-                    {label}
+                    {item.label}
                   </button>
                 ))}
+                {allCustomTypes.map((ct) => (
+                  <button
+                    type="button"
+                    key={ct}
+                    className={`pill-chip ${type === ct ? 'active' : ''}`}
+                    style={{ fontSize: '0.75rem', padding: '7px 12px' }}
+                    onClick={() => setType(ct)}
+                  >
+                    {ct}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  title="Add custom category"
+                  className="pill-chip"
+                  style={{
+                    fontSize: '0.75rem',
+                    padding: '6px 10px',
+                    border: '1.5px dashed var(--accent-primary)',
+                    color: 'var(--accent-primary)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                  }}
+                  onClick={() => setShowAddType((s) => !s)}
+                >
+                  <Plus size={13} />
+                </button>
               </div>
+
+              {showAddType && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    className="input-field"
+                    style={{ padding: '7px 10px', fontSize: '0.8rem' }}
+                    placeholder="Add custom label (e.g., Exam, Birthday, Travel)..."
+                    value={newTypeInput}
+                    onChange={(e) => setNewTypeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newTypeInput.trim()) {
+                        e.preventDefault();
+                        const clean = newTypeInput.trim();
+                        setCustomTypes((p) => (p.includes(clean) ? p : [...p, clean]));
+                        setActiveLayers((p) => (p.includes(clean) ? p : [...p, clean]));
+                        setType(clean);
+                        setNewTypeInput('');
+                        setShowAddType(false);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{ padding: '7px 12px', fontSize: '0.78rem' }}
+                    onClick={() => {
+                      const clean = newTypeInput.trim();
+                      if (!clean) return;
+                      setCustomTypes((p) => (p.includes(clean) ? p : [...p, clean]));
+                      setActiveLayers((p) => (p.includes(clean) ? p : [...p, clean]));
+                      setType(clean);
+                      setNewTypeInput('');
+                      setShowAddType(false);
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+              )}
 
               {/* Start Date + End Date (works for any multi-day course or project!) */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>

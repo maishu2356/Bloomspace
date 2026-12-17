@@ -18,7 +18,7 @@ export interface QuoteItem {
   isCustom?: boolean;
 }
 
-export type CalendarEventType = 'event' | 'course' | 'birthday' | 'goal' | 'reminder';
+export type CalendarEventType = string;
 export type CalendarRepeatType = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly';
 
 export interface CalendarEvent {
