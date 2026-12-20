@@ -74,7 +74,15 @@ function loadInitialState(): AppState {
 
 export const App: React.FC = () => {
   const [state, setState] = useState<AppState>(loadInitialState);
-  const [page, setPage] = useState<PageId>('quotes');
+  const [page, setPage] = useState<PageId>(() => {
+    if (typeof window !== 'undefined') {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab === 'quotes' || tab === 'calendar' || tab === 'habits' || tab === 'study' || tab === 'period' || tab === 'settings') {
+        return tab;
+      }
+    }
+    return 'quotes';
+  });
   const [showDrawer, setShowDrawer] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [toast, setToast] = useState<string | null>(null);

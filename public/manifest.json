@@ -22,5 +22,31 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Today's Habits",
+      "short_name": "Habits",
+      "url": "./?tab=habits",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Start Study Session",
+      "short_name": "Study",
+      "url": "./?tab=study",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Today's Calendar",
+      "short_name": "Calendar",
+      "url": "./?tab=calendar",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Cycle & Wellness",
+      "short_name": "Cycle",
+      "url": "./?tab=period",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }
