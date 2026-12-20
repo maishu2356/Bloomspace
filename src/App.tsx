@@ -160,11 +160,49 @@ export const App: React.FC = () => {
     if (!ringingAlarm) return;
     const tone = stateRef.current.settings.alarmTone ?? 'bloom-chime';
     playAlarmTone(tone);
+    if ('vibrate' in navigator) {
+      try {
+        navigator.vibrate([400, 200, 400]);
+      } catch {
+        // ignore
+      }
+    }
     const id = window.setInterval(() => {
       playAlarmTone(stateRef.current.settings.alarmTone ?? 'bloom-chime');
+      if ('vibrate' in navigator) {
+        try {
+          navigator.vibrate([350, 180, 350]);
+        } catch {
+          // ignore
+        }
+      }
     }, 4200);
     return () => window.clearInterval(id);
   }, [ringingAlarm]);
+
+  // Listen for Stop / Snooze taps from OS heads-up alarm notification over other apps
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const handler = (event: MessageEvent) => {
+      if (event.data?.type === 'BLOOM_ALARM_ACTION') {
+        if (event.data.action === 'stop') {
+          setRingingAlarm(null);
+        } else if (event.data.action === 'snooze') {
+          setRingingAlarm((cur) => {
+            if (!cur) return null;
+            if (snoozeTimerRef.current) window.clearTimeout(snoozeTimerRef.current);
+            snoozeTimerRef.current = window.setTimeout(() => {
+              setRingingAlarm(cur);
+            }, 5 * 60 * 1000);
+            return null;
+          });
+          triggerToast('Snoozed for 5 minutes ⏰');
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handler);
+    return () => navigator.serviceWorker.removeEventListener('message', handler);
+  }, []);
 
   const handleDismissAlarm = () => {
     setRingingAlarm(null);
@@ -238,12 +276,32 @@ export const App: React.FC = () => {
       }));
 
       if ((notifsOn || isAlarm) && 'Notification' in window && Notification.permission === 'granted') {
+        const notifOptions = isAlarm
+          ? ({
+              body,
+              icon: './icon-192.png',
+              badge: './icon-192.png',
+              tag: 'bloomspace-alarm',
+              renotify: true,
+              requireInteraction: true,
+              vibrate: [400, 200, 400, 200, 600],
+              actions: [
+                { action: 'stop', title: 'Stop Alarm' },
+                { action: 'snooze', title: 'Snooze 5m' },
+              ],
+            } as NotificationOptions)
+          : ({
+              body,
+              icon: './icon-192.png',
+              badge: './icon-192.png',
+            } as NotificationOptions);
+
         if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
           navigator.serviceWorker.ready
-            .then((reg) => reg.showNotification(title, { body, icon: './icon-192.png' }))
-            .catch(() => new Notification(title, { body }));
+            .then((reg) => reg.showNotification(title, notifOptions))
+            .catch(() => new Notification(title, { body, icon: './icon-192.png' }));
         } else {
-          new Notification(title, { body });
+          new Notification(title, { body, icon: './icon-192.png', requireInteraction: isAlarm });
         }
       }
     };
