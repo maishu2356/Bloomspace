@@ -158,6 +158,7 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   const [icon, setIcon] = useState('✨');
   const [category, setCategory] = useState('study');
   const [customCategoryInput, setCustomCategoryInput] = useState('');
+  const [showModalAddCat, setShowModalAddCat] = useState(false);
   const [scheduleType, setScheduleType] = useState<HabitScheduleType>('weekdays');
   const [customDays, setCustomDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [repeatIntervalDays, setRepeatIntervalDays] = useState<number>(2);
@@ -1887,23 +1888,142 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                 </div>
               </div>
 
-              {/* Category */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <select className="input-field" value={category} onChange={(e) => setCategory(e.target.value)}>
-                  {availableCategories
-                    .filter((c) => c !== 'All')
-                    .map((c) => (
-                      <option key={c} value={c}>
-                        {formatCatLabel(c)}
-                      </option>
-                    ))}
-                </select>
-                <input
-                  className="input-field"
-                  placeholder="Or new category..."
-                  value={customCategoryInput}
-                  onChange={(e) => setCustomCategoryInput(e.target.value)}
-                />
+              {/* Category Chips (Add new or Delete existing!) */}
+              <div>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  Category
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {habitTabs.map((c) => {
+                    const isActive = category === c;
+                    return (
+                      <div
+                        key={c}
+                        className={`pill-chip ${isActive ? 'active' : ''}`}
+                        style={{
+                          fontSize: '0.74rem',
+                          padding: '5px 8px 5px 11px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          cursor: 'pointer',
+                        }}
+                        onClick={() => setCategory(c)}
+                      >
+                        <span>{formatCatLabel(c)}</span>
+                        {habitTabs.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Remove ${formatCatLabel(c)}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteHabitTab(c);
+                            }}
+                            style={{
+                              border: 'none',
+                              background: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.14)',
+                              color: 'inherit',
+                              width: 15,
+                              height: 15,
+                              borderRadius: '50%',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: 0,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <X size={9} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    title="Add new category"
+                    className="pill-chip"
+                    style={{
+                      fontSize: '0.74rem',
+                      padding: '5px 10px',
+                      border: '1.5px dashed var(--accent-primary)',
+                      color: 'var(--accent-primary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                    }}
+                    onClick={() => setShowModalAddCat((s) => !s)}
+                  >
+                    <Plus size={12} />
+                  </button>
+                </div>
+
+                {showModalAddCat && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        className="input-field"
+                        style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                        placeholder="New category (e.g., Reading, Skincare)..."
+                        value={customCategoryInput}
+                        onChange={(e) => setCustomCategoryInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && customCategoryInput.trim()) {
+                            e.preventDefault();
+                            handleAddHabitTab(customCategoryInput);
+                            setCustomCategoryInput('');
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '7px 12px', fontSize: '0.76rem' }}
+                        onClick={() => {
+                          if (!customCategoryInput.trim()) return;
+                          handleAddHabitTab(customCategoryInput);
+                          setCustomCategoryInput('');
+                        }}
+                      >
+                        Add
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-soft"
+                        style={{ padding: '7px 10px', fontSize: '0.76rem' }}
+                        onClick={() => {
+                          setCustomCategoryInput('');
+                          setShowModalAddCat(false);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    {DEFAULT_HABIT_TABS.some((d) => !habitTabs.includes(d)) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const merged = Array.from(new Set([...DEFAULT_HABIT_TABS, ...habitTabs]));
+                          onUpdateHabitCategories(merged);
+                          onToast('Default categories restored ✨');
+                        }}
+                        style={{
+                          alignSelf: 'flex-start',
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--accent-primary)',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          padding: 0,
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        ↺ Restore default categories
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* TickTick Duration Time Block */}
