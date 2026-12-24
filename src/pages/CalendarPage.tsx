@@ -176,7 +176,6 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [repeat, setRepeat] = useState<CalendarRepeatType>('none');
   const [repeatDays, setRepeatDays] = useState<number[]>([1, 3, 5]);
   const [repeatIntervalDays, setRepeatIntervalDays] = useState<number>(2);
-  const [repeatUntil, setRepeatUntil] = useState('');
   const [alertType, setAlertType] = useState<'notification' | 'alarm'>('notification');
   const [color, setColor] = useState(EVENT_DEFAULT_COLORS.course);
   const [notes, setNotes] = useState('');
@@ -275,7 +274,6 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     setRepeat('none');
     setRepeatDays([1, 3, 5]);
     setRepeatIntervalDays(2);
-    setRepeatUntil('');
     setAlertType('notification');
     setNotes('');
     setShowAddModal(true);
@@ -286,12 +284,11 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     setTitle(ev.title);
     setType(ev.type === 'birthday' ? 'event' : ev.type);
     setDate(ev.date);
-    setEndDate(ev.endDate ?? '');
+    setEndDate(ev.endDate ?? ev.repeatUntil ?? '');
     setStartTime(ev.startTime ?? '');
     setRepeat(ev.repeat ?? (ev.type === 'birthday' ? 'yearly' : 'none'));
     setRepeatDays(ev.repeatDays ?? [1, 3, 5]);
     setRepeatIntervalDays(ev.repeatIntervalDays ?? 2);
-    setRepeatUntil(ev.repeatUntil ?? '');
     setAlertType(ev.alertType ?? 'notification');
     setColor(ev.color);
     setNotes(ev.notes ?? '');
@@ -308,13 +305,13 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       id: editingId ?? 'ev-' + Date.now(),
       title: title.trim(),
       date,
-      endDate: hasEndDate ? endDate : undefined,
+      endDate: effectiveRepeat === 'none' && hasEndDate ? endDate : undefined,
       startTime: startTime || undefined,
       type,
       repeat: effectiveRepeat,
       repeatDays: effectiveRepeat === 'custom' ? repeatDays : undefined,
       repeatIntervalDays: effectiveRepeat === 'interval' ? repeatIntervalDays : undefined,
-      repeatUntil: !hasEndDate && effectiveRepeat !== 'none' && repeatUntil ? repeatUntil : undefined,
+      repeatUntil: effectiveRepeat !== 'none' && hasEndDate ? endDate : undefined,
       color,
       notes: notes.trim() || undefined,
       alertType,
@@ -1034,7 +1031,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 </div>
                 <div>
                   <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                    End Date (Course / Span)
+                    {repeat !== 'none' ? 'End Date / Repeat Until' : 'End Date (optional)'}
                   </label>
                   <input
                     type="date"
@@ -1104,21 +1101,6 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                   </button>
                 </div>
               </div>
-
-              {repeat !== 'none' && (!endDate || endDate <= date) && (
-                <div>
-                  <label style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                    Repeat Until (optional)
-                  </label>
-                  <input
-                    type="date"
-                    className="input-field"
-                    value={repeatUntil}
-                    min={date}
-                    onChange={(e) => setRepeatUntil(e.target.value)}
-                  />
-                </div>
-              )}
 
               {/* Custom Days Picker */}
               {repeat === 'custom' && (
