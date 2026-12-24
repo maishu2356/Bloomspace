@@ -54,7 +54,20 @@ export const MensWellnessPage: React.FC<MensWellnessPageProps> = ({
   const [pinInput, setPinInput] = useState('');
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [showLogSheet, setShowLogSheet] = useState(false);
-  const [journalSearch, setJournalSearch] = useState('');
+  const [quickJournalText, setQuickJournalText] = useState('');
+  const [quickJournalTag, setQuickJournalTag] = useState<'✨ Win' | '💭 Note' | '🙏 Grateful' | '🎯 Remember'>('💭 Note');
+
+  const handleSaveQuickJournal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = quickJournalText.trim();
+    if (!clean) return;
+    const existing = state.period.dailyLogs[todayKey] ?? defaultLogFor(todayKey);
+    const line = `${quickJournalTag}: ${clean}`;
+    const mergedNotes = existing.notes ? `${existing.notes}\n${line}` : line;
+    onSaveDailyLog({ ...existing, notes: mergedNotes });
+    setQuickJournalText('');
+    onToast('Saved to your Private Journal 📓');
+  };
 
   const defaultLogFor = (dKey: string): PeriodDailyLog => ({
     date: dKey,
@@ -169,18 +182,10 @@ export const MensWellnessPage: React.FC<MensWellnessPageProps> = ({
     });
   }, [allLogs]);
 
-  const filteredJournal = useMemo(() => {
-    return allLogs.filter((l) => {
-      if (!journalSearch.trim()) return Boolean(l.notes?.trim() || l.mood.length);
-      const q = journalSearch.toLowerCase();
-      return (
-        (l.notes ?? '').toLowerCase().includes(q) ||
-        l.mood.some((m) => m.toLowerCase().includes(q)) ||
-        l.symptoms.some((s) => s.toLowerCase().includes(q)) ||
-        l.date.includes(q)
-      );
-    });
-  }, [allLogs, journalSearch]);
+  const journalEntries = useMemo(
+    () => allLogs.filter((l) => Boolean(l.notes?.trim())),
+    [allLogs]
+  );
 
   if (!unlocked) {
     return (
@@ -433,26 +438,49 @@ export const MensWellnessPage: React.FC<MensWellnessPageProps> = ({
         )}
       </div>
 
-      {/* PRIVATE JOURNAL HISTORY */}
+      {/* PRIVATE JOURNAL (DAILY COMPOSER + ENTRIES) */}
       <div className="card" style={{ padding: '14px 15px', display: 'flex', flexDirection: 'column', gap: 9 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>📓 Private Journal History</span>
-          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{filteredJournal.length} entries</span>
+          <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>📓 Private Journal</span>
+          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+            {journalEntries.length} {journalEntries.length === 1 ? 'day' : 'days'}
+          </span>
         </div>
-        <input
-          className="input-field"
-          style={{ padding: '7px 11px', fontSize: '0.78rem' }}
-          placeholder="Search notes, moods, or dates..."
-          value={journalSearch}
-          onChange={(e) => setJournalSearch(e.target.value)}
-        />
-        {filteredJournal.length === 0 ? (
-          <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textAlign: 'center', padding: '6px 0' }}>
-            No journal entries yet — tap Log Mood, Sleep &amp; Energy above!
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 230, overflowY: 'auto' }}>
-            {filteredJournal.slice(0, 15).map((entry) => (
+
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          {(['💭 Note', '✨ Win', '🙏 Grateful', '🎯 Remember'] as const).map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className={`pill-chip ${quickJournalTag === tag ? 'active' : ''}`}
+              style={{ padding: '4px 9px', fontSize: '0.7rem' }}
+              onClick={() => setQuickJournalTag(tag)}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+        <form onSubmit={handleSaveQuickJournal} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <textarea
+            className="input-field"
+            rows={2}
+            style={{ padding: '8px 11px', fontSize: '0.8rem', resize: 'none' }}
+            placeholder="Write a small note, today's achievement, or something to remember..."
+            value={quickJournalText}
+            onChange={(e) => setQuickJournalText(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="btn-primary"
+            style={{ background: '#0ea5e9', padding: '8px 12px', fontSize: '0.78rem', borderRadius: 12 }}
+          >
+            Save Today's Entry 📓
+          </button>
+        </form>
+
+        {journalEntries.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 230, overflowY: 'auto', marginTop: 2 }}>
+            {journalEntries.slice(0, 15).map((entry) => (
               <div
                 key={entry.date}
                 onClick={() => openCheckInFor(entry.date)}
@@ -465,14 +493,12 @@ export const MensWellnessPage: React.FC<MensWellnessPageProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', fontWeight: 700 }}>
-                  <span>{formatShortDate(entry.date)} · {entry.mood.join(', ')}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>🌙 {entry.sleepHours}h · ⚡{entry.energy}/5</span>
+                  <span>{formatShortDate(entry.date)}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>Tap to edit</span>
                 </div>
-                {entry.notes && (
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-primary)', marginTop: 4, lineHeight: 1.4 }}>
-                    {entry.notes}
-                  </div>
-                )}
+                <div style={{ fontSize: '0.77rem', color: 'var(--text-primary)', marginTop: 4, lineHeight: 1.45, whiteSpace: 'pre-line' }}>
+                  {entry.notes}
+                </div>
               </div>
             ))}
           </div>
