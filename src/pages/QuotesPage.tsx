@@ -597,19 +597,19 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
             )}
           </div>
 
-          {/* Mood & Sleep Summary + Privacy-Toggleable Cycle Card */}
+          {/* Mood & Sleep Summary + Gender-Adapted Wellness/Cycle Row */}
           <div className="card" style={{ padding: '13px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>🌙 Mood &amp; Sleep</span>
-              {state.settings.profile.gender !== 'male' && (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('period')}
-                  style={{ border: 'none', background: 'transparent', color: 'var(--accent-primary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
-                >
-                  Log Check-in →
-                </button>
-              )}
+              <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>
+                {state.settings.profile.gender === 'male' ? '⚡ Vitality, Mood & Sleep' : '🌙 Mood & Sleep'}
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('period')}
+                style={{ border: 'none', background: 'transparent', color: 'var(--accent-primary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                {state.settings.profile.gender === 'male' ? 'Open Wellness →' : 'Log Check-in →'}
+              </button>
             </div>
             {dashboardData.todayMoodLog ? (
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
@@ -621,7 +621,11 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
               </div>
             )}
 
-            {state.settings.profile.gender !== 'male' && (
+            {state.settings.profile.gender === 'male' ? (
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
+                💪 Track sleep consistency, recovery readiness &amp; private journal in your <b>Wellness</b> tab.
+              </div>
+            ) : (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                   {state.settings.showCycleOnDashboard

@@ -21,12 +21,14 @@ import {
   PeriodFeatherNavIcon,
   SettingsNavIcon,
   StudyBookNavIcon,
+  WellnessPulseNavIcon,
 } from './components/NavIcons';
 import { QuotesPage } from './pages/QuotesPage';
 import { CalendarPage } from './pages/CalendarPage';
 import { HabitsPage } from './pages/HabitsPage';
 import { StudyRoomPage } from './pages/StudyRoomPage';
 import { PeriodTrackerPage } from './pages/PeriodTrackerPage';
+import { MensWellnessPage } from './pages/MensWellnessPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OnboardingModal } from './components/OnboardingModal';
 import {
@@ -989,7 +991,13 @@ export const App: React.FC = () => {
             <button className="icon-btn" aria-label="Menu" onClick={() => setShowDrawer(true)}>
               <Menu size={22} />
             </button>
-            {PAGE_TITLES[page] && <span className="top-bar-title">{PAGE_TITLES[page]}</span>}
+            {PAGE_TITLES[page] && (
+              <span className="top-bar-title">
+                {page === 'period' && state.settings.profile.gender === 'male'
+                  ? 'Wellness & Vitality'
+                  : PAGE_TITLES[page]}
+              </span>
+            )}
           </div>
 
           <div className="top-bar-right">
@@ -1088,15 +1096,23 @@ export const App: React.FC = () => {
               onToast={triggerToast}
             />
           )}
-          {page === 'period' && (
-            <PeriodTrackerPage
-              state={state}
-              onLogPeriodStart={handleLogPeriodStart}
-              onDeleteCycle={handleDeletePeriodCycle}
-              onSaveDailyLog={handleSavePeriodLog}
-              onToast={triggerToast}
-            />
-          )}
+          {page === 'period' &&
+            (state.settings.profile.gender === 'male' ? (
+              <MensWellnessPage
+                state={state}
+                onSaveDailyLog={handleSavePeriodLog}
+                onUpdateWater={handleUpdateWater}
+                onToast={triggerToast}
+              />
+            ) : (
+              <PeriodTrackerPage
+                state={state}
+                onLogPeriodStart={handleLogPeriodStart}
+                onDeleteCycle={handleDeletePeriodCycle}
+                onSaveDailyLog={handleSavePeriodLog}
+                onToast={triggerToast}
+              />
+            ))}
           {page === 'settings' && (
             <SettingsPage
               state={state}
@@ -1136,14 +1152,11 @@ export const App: React.FC = () => {
           )}
         </main>
 
-        {/* Bottom Navigation Bar (5 icons if Male, 6 icons with Cycle for Female/Other) */}
+        {/* Bottom Navigation Bar (6 tabs: Cycle for Female/Other, Wellness for Male) */}
         <nav
           className="bottom-nav"
           aria-label="Primary Navigation"
-          style={{
-            gridTemplateColumns:
-              state.settings.profile.gender === 'male' ? 'repeat(5, 1fr)' : 'repeat(6, 1fr)',
-          }}
+          style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}
         >
           <button className={`nav-item ${page === 'quotes' ? 'active' : ''}`} onClick={() => setPage('quotes')}>
             <HomeNavIcon />
@@ -1161,12 +1174,19 @@ export const App: React.FC = () => {
             <StudyBookNavIcon />
             <span>Study</span>
           </button>
-          {state.settings.profile.gender !== 'male' && (
-            <button className={`nav-item ${page === 'period' ? 'active' : ''}`} onClick={() => setPage('period')}>
-              <PeriodFeatherNavIcon />
-              <span>Cycle</span>
-            </button>
-          )}
+          <button className={`nav-item ${page === 'period' ? 'active' : ''}`} onClick={() => setPage('period')}>
+            {state.settings.profile.gender === 'male' ? (
+              <>
+                <WellnessPulseNavIcon />
+                <span>Wellness</span>
+              </>
+            ) : (
+              <>
+                <PeriodFeatherNavIcon />
+                <span>Cycle</span>
+              </>
+            )}
+          </button>
           <button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => setPage('settings')}>
             <SettingsNavIcon />
             <span>Settings</span>
@@ -1200,7 +1220,12 @@ export const App: React.FC = () => {
                   ['calendar', '📅 Smart Calendar'],
                   ['habits', '✅ Habit Tracker'],
                   ['study', '📖 Study Rooms'],
-                  ['period', '🪶 Period & Wellness'],
+                  [
+                    'period',
+                    state.settings.profile.gender === 'male'
+                      ? '⚡ Wellness & Vitality'
+                      : '🪶 Period & Wellness',
+                  ],
                   ['settings', '⚙️ Settings & GitHub Sync'],
                 ] as [PageId, string][]
               ).map(([id, label]) => (
@@ -1786,9 +1811,6 @@ export const App: React.FC = () => {
                 email: info.email,
                 theme: state.settings.theme,
               });
-              if (info.gender === 'male' && page === 'period') {
-                setPage('quotes');
-              }
             }}
             onRestoreCloudState={(restored, uid, email) => {
               const customQuotes = (restored.quotes || []).filter((q) => q.isCustom);

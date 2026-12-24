@@ -520,6 +520,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             })
           }
         />
+        <div>
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 5 }}>
+            Personalization Mode (Cycle vs. Men's Wellness)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+            {(
+              [
+                ['female', 'Female'],
+                ['male', 'Male'],
+                ['other', 'Other'],
+              ] as const
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                className={`pill-chip ${(settings.profile.gender || 'female') === val ? 'active' : ''}`}
+                style={{ padding: '7px 4px', fontSize: '0.74rem', textAlign: 'center' }}
+                onClick={() => {
+                  onUpdateSettings({ profile: { ...settings.profile, gender: val } });
+                  onToast(
+                    val === 'male'
+                      ? 'Switched to Wellness & Vitality mode ⚡'
+                      : 'Switched to Cycle & Wellness mode 🌸'
+                  );
+                }}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Aesthetic Themes */}
@@ -691,8 +722,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div style={{ fontSize: '0.82rem' }}>
-            <b>Period Tracker PIN Lock</b>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Require 4-digit PIN to open Cycle tab</div>
+            <b>{settings.profile.gender === 'male' ? 'Wellness & Journal PIN Lock' : 'Period Tracker PIN Lock'}</b>
+            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+              {settings.profile.gender === 'male'
+                ? 'Require 4-digit PIN to open Wellness tab'
+                : 'Require 4-digit PIN to open Cycle tab'}
+            </div>
           </div>
           <input
             type="checkbox"
