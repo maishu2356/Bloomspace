@@ -104,6 +104,7 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
   const [periodStartInput, setPeriodStartInput] = useState(todayKey);
   const [periodEndInput, setPeriodEndInput] = useState(todayKey);
   const [periodDateError, setPeriodDateError] = useState<string | null>(null);
+  const [journalSearch, setJournalSearch] = useState('');
 
   // Daily check-in form state
   const existingLog: PeriodDailyLog = state.period.dailyLogs[selectedDate] ?? {
@@ -879,6 +880,118 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
           })()}
         </div>
       )}
+
+      {/* MOOD VS SLEEP CORRELATION + PRIVATE JOURNAL HISTORY */}
+      {(() => {
+        const allLogs = Object.values(state.period.dailyLogs).sort((a, b) => (a.date < b.date ? 1 : -1));
+        const ratingGroups: { key: DayRating; label: string; emoji: string; color: string }[] = [
+          { key: 'great', label: 'Great', emoji: '✨', color: '#10b981' },
+          { key: 'good', label: 'Good', emoji: '🌸', color: '#38bdf8' },
+          { key: 'okay', label: 'Okay', emoji: '☁️', color: '#f59e0b' },
+          { key: 'low', label: 'Low', emoji: '🌧️', color: '#f43f5e' },
+        ];
+        const sleepStats = ratingGroups.map((g) => {
+          const matched = allLogs.filter((l) => l.dayRating === g.key);
+          const avg = matched.length
+            ? Number((matched.reduce((s, l) => s + l.sleepHours, 0) / matched.length).toFixed(1))
+            : 0;
+          return { ...g, avg, count: matched.length };
+        });
+        const filteredJournal = allLogs.filter((l) => {
+          if (!journalSearch.trim()) return Boolean(l.notes?.trim() || l.mood.length);
+          const q = journalSearch.toLowerCase();
+          return (
+            (l.notes ?? '').toLowerCase().includes(q) ||
+            l.mood.some((m) => m.toLowerCase().includes(q)) ||
+            l.symptoms.some((s) => s.toLowerCase().includes(q)) ||
+            l.date.includes(q)
+          );
+        });
+
+        return (
+          <>
+            <div className="card" style={{ padding: '15px 15px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>🌙 Mood vs. Sleep Correlation</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                Compare your average sleep hours across how your day felt (personal tracking — not medical advice).
+              </div>
+              {allLogs.length === 0 ? (
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', padding: '6px 0' }}>
+                  Log a few daily check-ins (Symptoms / Mood) to see your Mood vs. Sleep chart!
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {sleepStats.map((row) => (
+                    <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ width: 64, fontSize: '0.74rem', fontWeight: 700 }}>
+                        {row.emoji} {row.label}
+                      </span>
+                      <div style={{ flex: 1, height: 10, borderRadius: 999, background: 'var(--bg-surface-soft)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${Math.min(100, Math.round((row.avg / 10) * 100))}%`,
+                            height: '100%',
+                            borderRadius: 999,
+                            background: row.color,
+                          }}
+                        />
+                      </div>
+                      <span style={{ width: 58, textAlign: 'right', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                        {row.count > 0 ? `${row.avg}h (${row.count})` : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="card" style={{ padding: '15px 15px', display: 'flex', flexDirection: 'column', gap: 9 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontWeight: 800, fontSize: '0.92rem' }}>📓 Private Journal History</span>
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{filteredJournal.length} entries</span>
+              </div>
+              <input
+                className="input-field"
+                style={{ padding: '7px 11px', fontSize: '0.78rem' }}
+                placeholder="Search notes, moods, or dates..."
+                value={journalSearch}
+                onChange={(e) => setJournalSearch(e.target.value)}
+              />
+              {filteredJournal.length === 0 ? (
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textAlign: 'center', padding: '6px 0' }}>
+                  No matching journal check-ins yet. Tap Symptoms to log your day!
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 220, overflowY: 'auto' }}>
+                  {filteredJournal.slice(0, 15).map((entry) => (
+                    <div
+                      key={entry.date}
+                      onClick={() => openLogSheetFor(entry.date)}
+                      style={{
+                        padding: '9px 11px',
+                        borderRadius: 13,
+                        background: 'var(--bg-surface-soft)',
+                        border: '1px solid var(--border-subtle)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', fontWeight: 700 }}>
+                        <span>{formatShortDate(entry.date)} · {entry.mood.join(', ')}</span>
+                        <span style={{ color: 'var(--text-muted)' }}>🌙 {entry.sleepHours}h · ⚡{entry.energy}/5</span>
+                      </div>
+                      {entry.notes && (
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-primary)', marginTop: 4, lineHeight: 1.4 }}>
+                          {entry.notes}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        );
+      })()}
 
       {/* MEDICAL & CONTRACEPTIVE DISCLAIMER (TC-014) */}
       <div

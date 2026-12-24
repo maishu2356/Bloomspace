@@ -30,6 +30,7 @@ import { PeriodTrackerPage } from './pages/PeriodTrackerPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OnboardingModal } from './components/OnboardingModal';
 import {
+  deleteCloudUserData,
   INITIAL_IS_RECOVERY,
   loadCloudState,
   saveCloudState,
@@ -123,6 +124,20 @@ export const App: React.FC = () => {
   const [showDrawer, setShowDrawer] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const onOffline = () => setIsOffline(true);
+    const onOnline = () => setIsOffline(false);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
     if (INITIAL_IS_RECOVERY) return false;
     try {
@@ -321,9 +336,12 @@ export const App: React.FC = () => {
       }));
 
       if ((notifsOn || isAlarm) && 'Notification' in window && Notification.permission === 'granted') {
+        const discreet = Boolean(stateRef.current.settings.discreetNotifications);
+        const osTitle = discreet ? 'BloomSpace Reminder 🌸' : title;
+        const osBody = discreet ? 'Open BloomSpace to view your alert.' : body;
         const notifOptions = isAlarm
           ? ({
-              body,
+              body: osBody,
               icon: './icon-192.png',
               badge: './icon-192.png',
               tag: 'bloomspace-alarm',
@@ -336,17 +354,17 @@ export const App: React.FC = () => {
               ],
             } as NotificationOptions)
           : ({
-              body,
+              body: osBody,
               icon: './icon-192.png',
               badge: './icon-192.png',
             } as NotificationOptions);
 
         if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
           navigator.serviceWorker.ready
-            .then((reg) => reg.showNotification(title, notifOptions))
-            .catch(() => new Notification(title, { body, icon: './icon-192.png' }));
+            .then((reg) => reg.showNotification(osTitle, notifOptions))
+            .catch(() => new Notification(osTitle, { body: osBody, icon: './icon-192.png' }));
         } else {
-          new Notification(title, { body, icon: './icon-192.png', requireInteraction: isAlarm });
+          new Notification(osTitle, { body: osBody, icon: './icon-192.png', requireInteraction: isAlarm });
         }
       }
     };
@@ -597,6 +615,28 @@ export const App: React.FC = () => {
     setCloudSyncStatus('idle');
     setShowOnboarding(true);
     triggerToast('Signed out cleanly');
+  };
+
+  const handleDeleteCloudData = async () => {
+    if (!cloudUserId) return;
+    const res = await deleteCloudUserData(cloudUserId);
+    if (res.ok) {
+      setCloudUserId(null);
+      setCloudEmail(null);
+      setCloudSyncStatus('idle');
+    }
+    triggerToast(res.message);
+  };
+
+  const handleUpdateWater = (dateKey: string, delta: number) => {
+    setState((prev) => {
+      const cur = prev.waterIntake?.[dateKey] ?? 0;
+      const next = Math.max(0, Math.min(20, cur + delta));
+      return {
+        ...prev,
+        waterIntake: { ...(prev.waterIntake ?? {}), [dateKey]: next },
+      };
+    });
   };
 
   const triggerToast = (msg: string) => {
@@ -974,6 +1014,24 @@ export const App: React.FC = () => {
           </div>
         </header>
 
+        {/* Offline Status Banner */}
+        {isOffline && (
+          <div
+            role="status"
+            style={{
+              background: '#f59e0b',
+              color: '#111827',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              textAlign: 'center',
+              padding: '5px 10px',
+              flexShrink: 0,
+            }}
+          >
+            Offline Mode — changes saved locally &amp; will sync when back online
+          </div>
+        )}
+
         {/* Main Page Area */}
         <main className="page-content" ref={mainRef}>
           {page === 'quotes' && (
@@ -987,6 +1045,11 @@ export const App: React.FC = () => {
               onToggleCategory={handleToggleCategory}
               onAddCustomCategory={handleAddCustomCategory}
               onRemoveCustomCategory={handleRemoveCustomCategory}
+              onUpdateWater={handleUpdateWater}
+              onToggleCycleOnDashboard={() =>
+                updateSettings({ showCycleOnDashboard: !state.settings.showCycleOnDashboard })
+              }
+              onNavigate={setPage}
               onToast={triggerToast}
             />
           )}
@@ -1041,6 +1104,7 @@ export const App: React.FC = () => {
               cloudSyncStatus={cloudSyncStatus}
               onManualCloudSync={handleManualCloudSync}
               onSignOutCloud={handleSignOut}
+              onDeleteCloudData={handleDeleteCloudData}
               onOpenCloudAuth={() => setShowOnboarding(true)}
               onTriggerTestNotif={() => {
                 playNotificationPing();

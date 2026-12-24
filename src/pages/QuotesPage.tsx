@@ -3,8 +3,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Droplets,
   Gem,
   Heart,
+  Minus,
   Pause,
   Play,
   Plus,
@@ -14,8 +16,9 @@ import {
   ThumbsDown,
   X,
 } from 'lucide-react';
-import { AppState, QuoteCategory, QuoteItem } from '../types';
+import { AppState, PageId, QuoteCategory, QuoteItem } from '../types';
 import { ALL_QUOTE_CATEGORIES, BONUS_QUOTE_CATEGORIES } from '../data/initialData';
+import { diffDays, getTodayKey, isHabitScheduledOnDate } from '../utils/dateUtils';
 
 interface QuotesPageProps {
   state: AppState;
@@ -27,6 +30,9 @@ interface QuotesPageProps {
   onToggleCategory: (cat: string) => void;
   onAddCustomCategory: (cat: string) => void;
   onRemoveCustomCategory: (cat: string) => void;
+  onUpdateWater: (dateKey: string, delta: number) => void;
+  onToggleCycleOnDashboard: () => void;
+  onNavigate: (page: PageId) => void;
   onToast: (msg: string) => void;
 }
 
@@ -49,8 +55,12 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
   onToggleCategory,
   onAddCustomCategory,
   onRemoveCustomCategory,
+  onUpdateWater,
+  onToggleCycleOnDashboard,
+  onNavigate,
   onToast,
 }) => {
+  const [homeMode, setHomeMode] = useState<'feed' | 'dashboard'>('feed');
   const [activeTab, setActiveTab] = useState<QuoteCategory | 'Saved' | 'Liked'>('All');
   const [cardIndex, setCardIndex] = useState(0);
   const [swipeOffset, setSwipeOffset] = useState({ x: 0, y: 0 });
@@ -297,6 +307,51 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
   const isSaved = currentQuote ? state.savedQuoteIds.includes(currentQuote.id) : false;
   const isLiked = currentQuote ? state.likedQuoteIds.includes(currentQuote.id) : false;
 
+  // Unified "My Day" Dashboard Metrics & Daily Bloom Score
+  const todayKey = getTodayKey();
+  const dashboardData = useMemo(() => {
+    const hr = new Date().getHours();
+    const greeting = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
+    const scheduledHabits = state.habits.filter((h) => !h.archived && isHabitScheduledOnDate(h, todayKey));
+    const doneHabits = scheduledHabits.filter((h) => h.logs[todayKey] === 'done').length;
+    const habitPct = scheduledHabits.length > 0 ? doneHabits / scheduledHabits.length : 0;
+
+    const waterGlasses = state.waterIntake?.[todayKey] ?? 0;
+    const waterGoal = state.settings.waterGoal ?? 8;
+    const waterPct = Math.min(1, waterGlasses / Math.max(1, waterGoal));
+
+    const studyTodayMins = state.study.sessions
+      .filter((s) => s.date === todayKey)
+      .reduce((acc, s) => acc + s.minutes, 0);
+    const studyGoal = Math.max(15, state.study.dailyGoalMinutes || 60);
+    const studyPct = Math.min(1, studyTodayMins / studyGoal);
+
+    const todayMoodLog = state.period.dailyLogs[todayKey];
+    const moodPct = todayMoodLog ? 1 : 0;
+
+    const bloomScore = Math.round(habitPct * 45 + waterPct * 25 + studyPct * 20 + moodPct * 10);
+
+    const todayEvents = state.events.filter((ev) => !ev.completed && ev.date === todayKey);
+
+    const sortedCycles = [...state.period.cycles].sort((a, b) => (a.startDate > b.startDate ? 1 : -1));
+    const latestCycle = sortedCycles[sortedCycles.length - 1];
+    const cycleDay = latestCycle ? Math.max(1, diffDays(latestCycle.startDate, todayKey) + 1) : null;
+
+    return {
+      greeting,
+      scheduledHabits: scheduledHabits.length,
+      doneHabits,
+      waterGlasses,
+      waterGoal,
+      studyTodayMins,
+      studyStreak: state.study.dailyStreak,
+      todayMoodLog,
+      bloomScore,
+      todayEvents,
+      cycleDay,
+    };
+  }, [state.habits, state.waterIntake, state.settings.waterGoal, state.study, state.period, state.events, todayKey]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Brand Row */}
@@ -310,30 +365,286 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
             ))}
           </div>
           <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-            Daily Motivation · Bloom scrolling ✨
+            {homeMode === 'feed' ? 'Daily Motivation · Bloom scrolling ✨' : 'Your Unified Daily Dashboard 🌸'}
           </span>
         </div>
 
         <div style={{ display: 'flex', gap: 6 }}>
-          <button
-            className="btn-soft"
-            style={{ padding: '6px 10px', fontSize: '0.75rem', borderRadius: 999 }}
-            onClick={() => setShowTopicsModal(true)}
-          >
-            <SlidersHorizontal size={13} /> Topics
-          </button>
-          <button
-            className="btn-soft"
-            style={{ padding: '6px 10px', fontSize: '0.75rem', borderRadius: 999 }}
-            onClick={() => setShowAddModal(true)}
-          >
-            <Plus size={14} /> Quote
-          </button>
+          {homeMode === 'feed' && (
+            <>
+              <button
+                className="btn-soft"
+                style={{ padding: '6px 10px', fontSize: '0.75rem', borderRadius: 999 }}
+                onClick={() => setShowTopicsModal(true)}
+              >
+                <SlidersHorizontal size={13} /> Topics
+              </button>
+              <button
+                className="btn-soft"
+                style={{ padding: '6px 10px', fontSize: '0.75rem', borderRadius: 999 }}
+                onClick={() => setShowAddModal(true)}
+              >
+                <Plus size={14} /> Quote
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Category Tabs + Customize Topics Button */}
-      <div className="h-scroll" style={{ alignItems: 'center' }}>
+      {/* Home Mode Switcher: Bloom Feed | My Day Dashboard */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: 4,
+          padding: 3,
+          borderRadius: 14,
+          background: 'var(--bg-surface)',
+          border: '1px solid var(--border-subtle)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setHomeMode('feed')}
+          style={{
+            border: 'none',
+            borderRadius: 11,
+            padding: '7px 8px',
+            fontSize: '0.77rem',
+            fontWeight: 700,
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+            background: homeMode === 'feed' ? 'var(--accent-primary)' : 'transparent',
+            color: homeMode === 'feed' ? '#fff' : 'var(--text-secondary)',
+          }}
+        >
+          ✨ Bloom Feed
+        </button>
+        <button
+          type="button"
+          onClick={() => setHomeMode('dashboard')}
+          style={{
+            border: 'none',
+            borderRadius: 11,
+            padding: '7px 8px',
+            fontSize: '0.77rem',
+            fontWeight: 700,
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+            background: homeMode === 'dashboard' ? 'var(--accent-primary)' : 'transparent',
+            color: homeMode === 'dashboard' ? '#fff' : 'var(--text-secondary)',
+          }}
+        >
+          🌸 My Day ({dashboardData.bloomScore}%)
+        </button>
+      </div>
+
+      {homeMode === 'dashboard' ? (
+        /* UNIFIED MY DAY DASHBOARD + DAILY BLOOM SCORE + WATER TRACKER */
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+          {/* Hero Greeting + Daily Bloom Score */}
+          <div
+            className="card"
+            style={{
+              padding: '16px 16px',
+              background: 'linear-gradient(145deg, var(--bg-surface) 0%, var(--accent-soft) 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-primary)' }}>
+                {dashboardData.greeting}, {state.settings.profile.name || 'Friend'} 🌸
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: 2 }}>
+                Daily Bloom Score
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: 3 }}>
+                Habits · Hydration · Study · Mood
+              </div>
+            </div>
+            <div
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: '50%',
+                background: `conic-gradient(var(--accent-primary) ${dashboardData.bloomScore * 3.6}deg, var(--border-subtle) 0deg)`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  width: 50,
+                  height: 50,
+                  borderRadius: '50%',
+                  background: 'var(--bg-surface)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
+                }}
+              >
+                {dashboardData.bloomScore}%
+              </div>
+            </div>
+          </div>
+
+          {/* Daily Water Intake Tracker */}
+          <div className="card" style={{ padding: '13px 14px', display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontWeight: 700, fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Droplets size={16} style={{ color: '#38bdf8' }} /> Daily Water Intake
+              </span>
+              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#0284c7' }}>
+                {dashboardData.waterGlasses} / {dashboardData.waterGoal} glasses ({dashboardData.waterGlasses * 250} ml)
+              </span>
+            </div>
+            <div style={{ height: 7, borderRadius: 999, background: 'var(--bg-surface-soft)', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.min(100, Math.round((dashboardData.waterGlasses / dashboardData.waterGoal) * 100))}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: 'linear-gradient(90deg, #38bdf8, #0ea5e9)',
+                  transition: 'width 0.25s ease',
+                }}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-soft"
+                aria-label="Remove glass of water"
+                style={{ padding: '7px 12px', fontSize: '0.76rem' }}
+                onClick={() => onUpdateWater(todayKey, -1)}
+              >
+                <Minus size={14} />
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ flex: 1, padding: '7px 12px', fontSize: '0.78rem', background: '#0ea5e9' }}
+                onClick={() => {
+                  onUpdateWater(todayKey, 1);
+                  onToast('Hydration logged 💧');
+                }}
+              >
+                <Plus size={14} /> Add 1 Glass (250ml)
+              </button>
+            </div>
+          </div>
+
+          {/* 2-Column Quick Stats Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <button
+              type="button"
+              className="card"
+              onClick={() => onNavigate('habits')}
+              style={{ textAlign: 'left', padding: '13px 13px', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--text-primary)' }}
+            >
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10b981' }}>✅ HABITS TODAY</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
+                {dashboardData.doneHabits}/{dashboardData.scheduledHabits}
+              </div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                Tap to check off →
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="card"
+              onClick={() => onNavigate('study')}
+              style={{ textAlign: 'left', padding: '13px 13px', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--text-primary)' }}
+            >
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#6366f1' }}>📖 STUDY FOCUS</div>
+              <div style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: 4 }}>
+                {dashboardData.studyTodayMins}m
+              </div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                🔥 {dashboardData.studyStreak}d streak →
+              </div>
+            </button>
+          </div>
+
+          {/* Upcoming Calendar Events Today */}
+          <div className="card" style={{ padding: '13px 14px', display: 'flex', flexDirection: 'column', gap: 7 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>📅 Today's Events</span>
+              <button
+                type="button"
+                onClick={() => onNavigate('calendar')}
+                style={{ border: 'none', background: 'transparent', color: 'var(--accent-primary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                Open Calendar →
+              </button>
+            </div>
+            {dashboardData.todayEvents.length === 0 ? (
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>No events scheduled today.</div>
+            ) : (
+              dashboardData.todayEvents.slice(0, 3).map((ev) => (
+                <div key={ev.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', borderLeft: `3px solid ${ev.color}`, paddingLeft: 8 }}>
+                  <span style={{ fontWeight: 600 }}>{ev.title}</span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{ev.startTime || 'All day'}</span>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Mood & Sleep Summary + Privacy-Toggleable Cycle Card */}
+          <div className="card" style={{ padding: '13px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>🌙 Mood &amp; Sleep</span>
+              {state.settings.profile.gender !== 'male' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('period')}
+                  style={{ border: 'none', background: 'transparent', color: 'var(--accent-primary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+                >
+                  Log Check-in →
+                </button>
+              )}
+            </div>
+            {dashboardData.todayMoodLog ? (
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Mood: <b>{dashboardData.todayMoodLog.mood.join(', ')}</b> · Sleep: <b>{dashboardData.todayMoodLog.sleepHours}h</b> · Energy: <b>{dashboardData.todayMoodLog.energy}/5</b>
+              </div>
+            ) : (
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                No mood or sleep check-in logged yet today.
+              </div>
+            )}
+
+            {state.settings.profile.gender !== 'male' && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                  {state.settings.showCycleOnDashboard
+                    ? dashboardData.cycleDay
+                      ? `🪶 Cycle Day ${dashboardData.cycleDay}`
+                      : '🪶 No cycle logged yet'
+                    : '🪶 Cycle info hidden for privacy'}
+                </span>
+                <button
+                  type="button"
+                  onClick={onToggleCycleOnDashboard}
+                  style={{ border: 'none', background: 'transparent', color: 'var(--accent-primary)', fontSize: '0.71rem', fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+                >
+                  {state.settings.showCycleOnDashboard ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Category Tabs + Customize Topics Button */}
+          <div className="h-scroll" style={{ alignItems: 'center' }}>
         {visibleTabs.map((tab) => (
           <button
             key={tab}
@@ -844,6 +1155,8 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
             <Heart size={15} /> More like this
           </button>
         </div>
+      )}
+        </>
       )}
 
       {/* Add Custom Quote Modal */}

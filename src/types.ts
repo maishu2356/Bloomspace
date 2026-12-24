@@ -178,6 +178,9 @@ export interface AppSettings {
   habitCategories?: string[];
   alarmTone?: 'bloom-chime' | 'radar-classic' | 'soft-bell' | 'digital-beep' | 'zen-harp';
   notificationsEnabled: boolean;
+  discreetNotifications?: boolean;
+  showCycleOnDashboard?: boolean;
+  waterGoal?: number;
   profile: UserProfile;
   githubSync: GitHubSyncConfig;
 }
@@ -191,6 +194,7 @@ export interface AppState {
   habits: Habit[];
   study: StudyState;
   period: PeriodState;
+  waterIntake?: Record<string, number>; // key: YYYY-MM-DD -> glasses
   notifications: NotificationItem[];
   settings: AppSettings;
 }

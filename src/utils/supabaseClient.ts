@@ -312,3 +312,21 @@ export async function loadCloudState(userId: string): Promise<AppState | null> {
     return null;
   }
 }
+
+export async function deleteCloudUserData(
+  userId: string
+): Promise<{ ok: boolean; message: string }> {
+  try {
+    const { error } = await supabase
+      .from('bloomspace_user_data')
+      .delete()
+      .eq('user_id', userId);
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+    await supabase.auth.signOut();
+    return { ok: true, message: 'All cloud data deleted & signed out cleanly.' };
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+}

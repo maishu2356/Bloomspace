@@ -14,6 +14,7 @@ import {
   Flag,
   Flame,
   ListChecks,
+  Pencil,
   Plus,
   Sparkles,
   Trash2,
@@ -150,6 +151,7 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
   // Add Habit form (Todoery + TickTick)
@@ -312,7 +314,29 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
     );
   };
 
+  const openEditHabit = (h: Habit) => {
+    setEditingHabitId(h.id);
+    setTitle(h.title);
+    setDescription(h.description ?? '');
+    setIcon(h.icon || '✨');
+    setCategory(h.category);
+    setCustomCategoryInput('');
+    setScheduleType(h.scheduleType);
+    setCustomDays(h.customDays ?? [1, 2, 3, 4, 5]);
+    setRepeatIntervalDays(h.repeatIntervalDays ?? 2);
+    setSkipWeekends(Boolean(h.skipWeekends));
+    setDurationStart(h.durationStart ?? '');
+    setDurationEnd(h.durationEnd ?? '');
+    setEndDate(h.endDate ?? '');
+    setPriorityLevel(getHabitPriority(h));
+    setReminderTimes(h.reminderTimes ?? []);
+    setDraftSubtasks((h.subtasks ?? []).map((s) => s.text));
+    setDraftSubtaskInput('');
+    setShowAddModal(true);
+  };
+
   const openTemplateInCreator = (tpl: HabitTemplate) => {
+    setEditingHabitId(null);
     setTitle(tpl.title);
     setDescription('');
     setIcon(tpl.icon);
@@ -334,6 +358,36 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
     const finalCat = customCategoryInput.trim().toLowerCase() || category;
     if (customCategoryInput.trim() && !habitTabs.includes(finalCat)) {
       onUpdateHabitCategories([...habitTabs, finalCat]);
+    }
+    if (editingHabitId) {
+      const existing = state.habits.find((x) => x.id === editingHabitId);
+      const existingSubs = existing?.subtasks ?? [];
+      onUpdateHabit(editingHabitId, {
+        title: title.trim(),
+        description: description.trim() || undefined,
+        icon: icon.trim() || '✨',
+        category: finalCat,
+        scheduleType,
+        customDays: scheduleType === 'custom' ? customDays : undefined,
+        repeatIntervalDays: scheduleType === 'interval' ? repeatIntervalDays : undefined,
+        skipWeekends: scheduleType === 'interval' ? skipWeekends : false,
+        endDate: endDate || undefined,
+        durationStart: durationStart || undefined,
+        durationEnd: durationEnd || undefined,
+        reminderTimes: reminderTimes.length ? reminderTimes : undefined,
+        priority: priorityLevel === 'high',
+        priorityLevel,
+        subtasks: draftSubtasks.length
+          ? draftSubtasks.map((txt, idx) => {
+              const matched = existingSubs.find((s) => s.text === txt);
+              return matched ?? { id: `st-${Date.now()}-${idx}`, text: txt, done: false };
+            })
+          : undefined,
+      });
+      setEditingHabitId(null);
+      setShowAddModal(false);
+      onToast('Habit updated ✨');
+      return;
     }
     onAddHabit({
       id: 'h-' + Date.now(),
@@ -773,6 +827,15 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
               </button>
               <button
                 className="btn-soft"
+                title="Edit habit"
+                aria-label="Edit habit"
+                style={{ padding: '7px 9px' }}
+                onClick={() => openEditHabit(habit)}
+              >
+                <Pencil size={13} />
+              </button>
+              <button
+                className="btn-soft"
                 title="Archive habit"
                 style={{ padding: '7px 9px' }}
                 onClick={() => {
@@ -1112,7 +1175,12 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                     <button
                       className="btn-primary"
                       style={{ padding: '6px 12px', fontSize: '0.73rem', borderRadius: 999 }}
-                      onClick={() => setShowAddModal(true)}
+                      onClick={() => {
+                        setEditingHabitId(null);
+                        setTitle('');
+                        setDescription('');
+                        setShowAddModal(true);
+                      }}
                     >
                       <Plus size={14} /> New
                     </button>
@@ -1820,8 +1888,15 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
         <div className="sheet-backdrop" onClick={() => setShowAddModal(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
-              <h3>Create Smart Habit</h3>
-              <button className="icon-btn" onClick={() => setShowAddModal(false)}>
+              <h3>{editingHabitId ? 'Edit Habit ✏️' : 'Create Smart Habit'}</h3>
+              <button
+                className="icon-btn"
+                aria-label="Close"
+                onClick={() => {
+                  setEditingHabitId(null);
+                  setShowAddModal(false);
+                }}
+              >
                 <X size={20} />
               </button>
             </div>
@@ -2218,7 +2293,7 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
               </div>
 
               <button type="submit" className="btn-primary">
-                Add to My List ✨
+                {editingHabitId ? 'Save Changes ✨' : 'Add to My List ✨'}
               </button>
             </form>
           </div>

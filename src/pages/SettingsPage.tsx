@@ -31,6 +31,7 @@ interface SettingsPageProps {
   cloudSyncStatus: 'idle' | 'syncing' | 'synced' | 'error';
   onManualCloudSync: () => void;
   onSignOutCloud: () => void;
+  onDeleteCloudData: () => Promise<void>;
   onOpenCloudAuth: () => void;
   onTriggerTestAlarm: () => void;
   onTriggerTestNotif: () => void;
@@ -60,6 +61,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   cloudSyncStatus,
   onManualCloudSync,
   onSignOutCloud,
+  onDeleteCloudData,
   onOpenCloudAuth,
   onTriggerTestAlarm,
   onTriggerTestNotif,
@@ -78,6 +80,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [pwConfirm, setPwConfirm] = useState('');
   const [showPwNew, setShowPwNew] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
+  const [confirmDeleteCloud, setConfirmDeleteCloud] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const allTopics = Array.from(
@@ -167,6 +171,31 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     a.click();
     URL.revokeObjectURL(url);
     onToast('Backup JSON exported 📦');
+  };
+
+  const handleExportCsv = () => {
+    const rows: string[][] = [['Type', 'Title', 'Date / Schedule', 'Details']];
+    state.habits.forEach((h) => {
+      const doneCount = Object.values(h.logs).filter((v) => v === 'done').length;
+      rows.push(['Habit', h.title, h.scheduleType, `Category: ${h.category} | Done days: ${doneCount}`]);
+    });
+    state.events.forEach((ev) => {
+      rows.push(['Calendar', ev.title, ev.date, ev.startTime || ev.notes || ev.type]);
+    });
+    state.study.sessions.forEach((s) => {
+      rows.push(['Study', s.goal, s.date, `${s.minutes} min (${s.roomName})`]);
+    });
+    const csv = rows
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bloomspace-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onToast('Spreadsheet CSV exported 📊');
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -634,10 +663,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         )}
       </div>
 
-      {/* Privacy PIN & Local Backups */}
+      {/* Privacy Dashboard, Discreet Notifications & Backups */}
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: 7 }}>
-          <Lock size={16} style={{ color: 'var(--accent-primary)' }} /> Privacy & Backup
+          <Lock size={16} style={{ color: 'var(--accent-primary)' }} /> Privacy Dashboard &amp; Backups
+        </div>
+
+        <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', lineHeight: 1.45, background: 'var(--bg-surface-soft)', padding: '9px 11px', borderRadius: 12 }}>
+          🔒 <b>Privacy Notice:</b> Your data stays on your device and, when signed in, syncs privately to your Supabase account protected by Row-Level Security (only your login can read/write it).
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ fontSize: '0.82rem' }}>
+            <b>Discreet Lock-Screen Alerts</b>
+            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Show "BloomSpace Reminder" instead of event/cycle details</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={Boolean(settings.discreetNotifications)}
+            onChange={(e) => {
+              onUpdateSettings({ discreetNotifications: e.target.checked });
+              onToast(e.target.checked ? 'Discreet alerts enabled 🛡️' : 'Full alert text enabled');
+            }}
+            style={{ width: 20, height: 20 }}
+          />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -685,11 +734,50 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button className="btn-soft" onClick={handleExportJson}>
             <Download size={14} /> Export JSON
           </button>
-          <button className="btn-soft" onClick={() => fileInputRef.current?.click()}>
-            <Upload size={14} /> Import JSON
+          <button className="btn-soft" onClick={handleExportCsv}>
+            <Download size={14} /> Export CSV
           </button>
-          <input ref={fileInputRef} type="file" accept="application/json" style={{ display: 'none' }} onChange={handleImportJson} />
         </div>
+        <button className="btn-soft" onClick={() => fileInputRef.current?.click()}>
+          <Upload size={14} /> Import JSON Backup
+        </button>
+        <input ref={fileInputRef} type="file" accept="application/json" style={{ display: 'none' }} onChange={handleImportJson} />
+
+        {cloudEmail && (
+          !confirmDeleteCloud ? (
+            <button
+              className="btn-soft"
+              style={{ color: '#e11d48', fontSize: '0.78rem' }}
+              onClick={() => setConfirmDeleteCloud(true)}
+            >
+              Delete All Cloud Data &amp; Sign Out
+            </button>
+          ) : (
+            <div style={{ background: 'rgba(225, 29, 72, 0.08)', border: '1px solid rgba(225, 29, 72, 0.3)', borderRadius: 14, padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: '0.74rem', color: '#e11d48', fontWeight: 700 }}>
+                Permanently erase your cloud backup from Supabase and sign out?
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button className="btn-soft" style={{ fontSize: '0.75rem' }} onClick={() => setConfirmDeleteCloud(false)}>
+                  Cancel
+                </button>
+                <button
+                  className="btn-primary"
+                  disabled={deleteBusy}
+                  style={{ background: '#e11d48', fontSize: '0.75rem' }}
+                  onClick={async () => {
+                    setDeleteBusy(true);
+                    await onDeleteCloudData();
+                    setDeleteBusy(false);
+                    setConfirmDeleteCloud(false);
+                  }}
+                >
+                  {deleteBusy ? 'Deleting...' : 'Yes, Delete'}
+                </button>
+              </div>
+            </div>
+          )
+        )}
 
         <button
           className="btn-soft"
@@ -699,7 +787,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             onToast('Reset to fresh starter data 🌸');
           }}
         >
-          <RotateCcw size={14} /> Reset Demo Data
+          <RotateCcw size={14} /> Reset Local Data
         </button>
       </div>
     </div>
