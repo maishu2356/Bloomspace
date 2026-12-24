@@ -1102,6 +1102,7 @@ export const App: React.FC = () => {
                 state={state}
                 onSaveDailyLog={handleSavePeriodLog}
                 onUpdateWater={handleUpdateWater}
+                onUpdateJournalTags={(journalTags) => updateSettings({ journalTags })}
                 onToast={triggerToast}
               />
             ) : (
@@ -1110,6 +1111,7 @@ export const App: React.FC = () => {
                 onLogPeriodStart={handleLogPeriodStart}
                 onDeleteCycle={handleDeletePeriodCycle}
                 onSaveDailyLog={handleSavePeriodLog}
+                onUpdateJournalTags={(journalTags) => updateSettings({ journalTags })}
                 onToast={triggerToast}
               />
             ))}

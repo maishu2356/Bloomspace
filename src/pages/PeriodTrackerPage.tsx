@@ -36,8 +36,11 @@ interface PeriodTrackerPageProps {
   onLogPeriodStart: (startDate: string, endDate?: string) => void;
   onDeleteCycle: (cycleId: string) => void;
   onSaveDailyLog: (log: PeriodDailyLog) => void;
+  onUpdateJournalTags: (tags: string[]) => void;
   onToast: (msg: string) => void;
 }
+
+const DEFAULT_JOURNAL_TAGS = ['💭 Note', '✨ Win', '🙏 Grateful', '🎯 Remember'];
 
 const MOOD_OPTIONS = [
   { label: 'Calm', emoji: '😌' },
@@ -77,6 +80,7 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
   onLogPeriodStart,
   onDeleteCycle,
   onSaveDailyLog,
+  onUpdateJournalTags,
   onToast,
 }) => {
   const todayKey = getTodayKey();
@@ -105,7 +109,34 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
   const [periodEndInput, setPeriodEndInput] = useState(todayKey);
   const [periodDateError, setPeriodDateError] = useState<string | null>(null);
   const [quickJournalText, setQuickJournalText] = useState('');
-  const [quickJournalTag, setQuickJournalTag] = useState<'✨ Win' | '💭 Note' | '🙏 Grateful' | '🎯 Remember'>('💭 Note');
+  const journalTags = useMemo(
+    () => (state.settings.journalTags && state.settings.journalTags.length > 0 ? state.settings.journalTags : DEFAULT_JOURNAL_TAGS),
+    [state.settings.journalTags]
+  );
+  const [quickJournalTag, setQuickJournalTag] = useState<string>(DEFAULT_JOURNAL_TAGS[0]);
+  const [showAddJournalTag, setShowAddJournalTag] = useState(false);
+  const [newJournalTagInput, setNewJournalTagInput] = useState('');
+
+  const handleAddJournalTag = () => {
+    const clean = newJournalTagInput.trim();
+    if (!clean) return;
+    if (!journalTags.includes(clean)) {
+      onUpdateJournalTags([...journalTags, clean]);
+    }
+    setQuickJournalTag(clean);
+    setNewJournalTagInput('');
+    onToast(`Added "${clean}" ✨`);
+  };
+
+  const handleDeleteJournalTag = (tag: string) => {
+    if (journalTags.length <= 1) {
+      onToast('Keep at least 1 label 🌸');
+      return;
+    }
+    const next = journalTags.filter((t) => t !== tag);
+    onUpdateJournalTags(next);
+    if (quickJournalTag === tag) setQuickJournalTag(next[0]);
+  };
 
   const handleSaveQuickJournal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -967,19 +998,129 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
               </div>
 
               {/* Daily Note / Achievement / Reflection Composer */}
-              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {(['💭 Note', '✨ Win', '🙏 Grateful', '🎯 Remember'] as const).map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className={`pill-chip ${quickJournalTag === tag ? 'active' : ''}`}
-                    style={{ padding: '4px 9px', fontSize: '0.7rem' }}
-                    onClick={() => setQuickJournalTag(tag)}
-                  >
-                    {tag}
-                  </button>
-                ))}
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+                {journalTags.map((tag) => {
+                  const isActive = quickJournalTag === tag;
+                  return (
+                    <div
+                      key={tag}
+                      className={`pill-chip ${isActive ? 'active' : ''}`}
+                      style={{
+                        padding: '4px 7px 4px 10px',
+                        fontSize: '0.7rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => setQuickJournalTag(tag)}
+                    >
+                      <span>{tag}</span>
+                      {journalTags.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${tag}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteJournalTag(tag);
+                          }}
+                          style={{
+                            border: 'none',
+                            background: isActive ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.14)',
+                            color: 'inherit',
+                            width: 14,
+                            height: 14,
+                            borderRadius: '50%',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: 0,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <X size={9} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  title="Add custom journal label"
+                  className="pill-chip"
+                  style={{
+                    padding: '4px 9px',
+                    fontSize: '0.7rem',
+                    border: '1.5px dashed var(--accent-primary)',
+                    color: 'var(--accent-primary)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                  }}
+                  onClick={() => setShowAddJournalTag((s) => !s)}
+                >
+                  <Plus size={12} />
+                </button>
               </div>
+              {showAddJournalTag && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      className="input-field"
+                      style={{ padding: '6px 10px', fontSize: '0.76rem' }}
+                      placeholder="New label (e.g., 💡 Idea, 🏆 Goal)..."
+                      value={newJournalTagInput}
+                      onChange={(e) => setNewJournalTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newJournalTagInput.trim()) {
+                          e.preventDefault();
+                          handleAddJournalTag();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '6px 11px', fontSize: '0.74rem' }}
+                      onClick={handleAddJournalTag}
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-soft"
+                      style={{ padding: '6px 9px', fontSize: '0.74rem' }}
+                      onClick={() => {
+                        setNewJournalTagInput('');
+                        setShowAddJournalTag(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {DEFAULT_JOURNAL_TAGS.some((d) => !journalTags.includes(d)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateJournalTags(Array.from(new Set([...DEFAULT_JOURNAL_TAGS, ...journalTags])));
+                        onToast('Default labels restored ✨');
+                      }}
+                      style={{
+                        alignSelf: 'flex-start',
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--accent-primary)',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        padding: 0,
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      ↺ Restore default labels
+                    </button>
+                  )}
+                </div>
+              )}
               <form onSubmit={handleSaveQuickJournal} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                 <textarea
                   className="input-field"
