@@ -22,6 +22,7 @@ import {
   getShortWeekdayLabel,
   getTodayKey,
   getWeekDates,
+  isHabitScheduledOnDate,
   parseDateKey,
 } from '../utils/dateUtils';
 
@@ -128,6 +129,10 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [selectedDate, setSelectedDate] = useState(todayKey);
   // Empty = show ALL events; clicking a chip filters to only selected categories!
   const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
+  // Cross-module Calendar layers (TC-015): Habits, Study, and privacy-toggleable Cycle
+  const [showHabitsLayer, setShowHabitsLayer] = useState(true);
+  const [showStudyLayer, setShowStudyLayer] = useState(true);
+  const [showCycleLayer, setShowCycleLayer] = useState(false);
   const [showAddType, setShowAddType] = useState(false);
   const [newTypeInput, setNewTypeInput] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -228,6 +233,33 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const selectedDayEvents = useMemo(
     () => getEventsOnDate(selectedDate),
     [filteredEvents, selectedDate]
+  );
+
+  // Cross-module data for any date (TC-015)
+  const getHabitsOnDate = (dKey: string) =>
+    showHabitsLayer
+      ? state.habits.filter((h) => !h.archived && isHabitScheduledOnDate(h, dKey))
+      : [];
+
+  const getStudyOnDate = (dKey: string) =>
+    showStudyLayer ? state.study.sessions.filter((s) => s.date === dKey) : [];
+
+  const isPeriodOnDate = (dKey: string) => {
+    if (!showCycleLayer || state.settings.profile.gender === 'male') return false;
+    return state.period.cycles.some((c) => dKey >= c.startDate && dKey <= c.endDate);
+  };
+
+  const selectedDayHabits = useMemo(
+    () => getHabitsOnDate(selectedDate),
+    [state.habits, selectedDate, showHabitsLayer]
+  );
+  const selectedDayStudy = useMemo(
+    () => getStudyOnDate(selectedDate),
+    [state.study.sessions, selectedDate, showStudyLayer]
+  );
+  const selectedDayIsPeriod = useMemo(
+    () => isPeriodOnDate(selectedDate),
+    [state.period.cycles, selectedDate, showCycleLayer, state.settings.profile.gender]
   );
 
   // Active multi-day courses/timelines
@@ -431,6 +463,30 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
             </button>
           );
         })}
+        <button
+          className={`pill-chip ${showHabitsLayer ? 'active' : ''}`}
+          style={{ padding: '5px 11px', fontSize: '0.72rem' }}
+          onClick={() => setShowHabitsLayer((v) => !v)}
+        >
+          ✅ Habits
+        </button>
+        <button
+          className={`pill-chip ${showStudyLayer ? 'active' : ''}`}
+          style={{ padding: '5px 11px', fontSize: '0.72rem' }}
+          onClick={() => setShowStudyLayer((v) => !v)}
+        >
+          📖 Study
+        </button>
+        {state.settings.profile.gender !== 'male' && (
+          <button
+            className={`pill-chip ${showCycleLayer ? 'active' : ''}`}
+            style={{ padding: '5px 11px', fontSize: '0.72rem' }}
+            onClick={() => setShowCycleLayer((v) => !v)}
+            title="Privacy toggle for showing logged period days on Calendar"
+          >
+            🪶 Cycle {showCycleLayer ? 'ON' : 'Hidden'}
+          </button>
+        )}
       </div>
 
       {/* VIEW 1: MONTH VIEW */}
@@ -453,11 +509,11 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
               borderBottom: '1px solid var(--border-subtle)',
             }}
           >
-            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={prevMonth}>
+            <button className="icon-btn" aria-label="Previous month" style={{ width: 34, height: 34 }} onClick={prevMonth}>
               <ChevronLeft size={18} />
             </button>
             <div style={{ fontSize: '1rem', fontWeight: 700 }}>{monthTitle}</div>
-            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={nextMonth}>
+            <button className="icon-btn" aria-label="Next month" style={{ width: 34, height: 34 }} onClick={nextMonth}>
               <ChevronRight size={18} />
             </button>
           </div>
@@ -476,6 +532,15 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
               const isSelected = cell.dateKey === selectedDate;
               const isToday = cell.dateKey === todayKey;
               const dayEvents = getEventsOnDate(cell.dateKey);
+              const dayHabits = getHabitsOnDate(cell.dateKey);
+              const dayStudy = getStudyOnDate(cell.dateKey);
+              const dayPeriod = isPeriodOnDate(cell.dateKey);
+              const dots: string[] = [
+                ...dayEvents.slice(0, 2).map((e) => e.color),
+                ...(dayPeriod ? ['#f43f5e'] : []),
+                ...(dayStudy.length > 0 ? ['#6366f1'] : []),
+                ...(dayHabits.length > 0 && dayEvents.length < 2 ? ['#10b981'] : []),
+              ].slice(0, 3);
 
               return (
                 <button
@@ -500,16 +565,16 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                   }}
                 >
                   <span>{dayNum}</span>
-                  {dayEvents.length > 0 && (
+                  {dots.length > 0 && (
                     <div style={{ display: 'flex', gap: 2 }}>
-                      {dayEvents.slice(0, 3).map((ev) => (
+                      {dots.map((dotColor, idx) => (
                         <span
-                          key={ev.id}
+                          key={idx}
                           style={{
                             width: 4.5,
                             height: 4.5,
                             borderRadius: '50%',
-                            background: ev.color,
+                            background: dotColor,
                           }}
                         />
                       ))}
@@ -809,7 +874,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                     </button>
                     <div
                       onClick={() => handleOpenEdit(ev)}
-                      style={{ flex: 1, cursor: 'pointer' }}
+                      style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}
                     >
                       <div
                         style={{
@@ -817,6 +882,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                           fontSize: '0.88rem',
                           textDecoration: ev.completed ? 'line-through' : 'none',
                           opacity: ev.completed ? 0.6 : 1,
+                          overflowWrap: 'anywhere',
                         }}
                       >
                         {ev.title}
@@ -846,6 +912,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                   </div>
                   <button
                     className="icon-btn"
+                    aria-label={`Delete ${ev.title}`}
                     style={{ width: 28, height: 28, color: 'var(--text-muted)' }}
                     onClick={() => {
                       onDeleteEvent(ev.id);
@@ -856,6 +923,91 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Unified Cross-Module Day Summary (Habits, Study Sessions & Privacy-Toggleable Cycle) */}
+          {(selectedDayHabits.length > 0 || selectedDayStudy.length > 0 || selectedDayIsPeriod) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 9 }}>
+              {selectedDayIsPeriod && (
+                <div
+                  className="card"
+                  style={{
+                    padding: '10px 13px',
+                    borderRadius: 16,
+                    borderLeft: '4px solid #f43f5e',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  🪶 Logged Period Day
+                </div>
+              )}
+              {selectedDayStudy.length > 0 && (
+                <div
+                  className="card"
+                  style={{
+                    padding: '10px 13px',
+                    borderRadius: 16,
+                    borderLeft: '4px solid #6366f1',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: '0.8rem',
+                  }}
+                >
+                  <span style={{ fontWeight: 700 }}>
+                    📖 {selectedDayStudy.length} Study session{selectedDayStudy.length > 1 ? 's' : ''}
+                  </span>
+                  <span style={{ fontWeight: 700, color: '#6366f1', fontSize: '0.75rem' }}>
+                    {selectedDayStudy.reduce((sum, s) => sum + s.minutes, 0)}m total
+                  </span>
+                </div>
+              )}
+              {selectedDayHabits.length > 0 && (
+                <div
+                  className="card"
+                  style={{
+                    padding: '10px 13px',
+                    borderRadius: 16,
+                    borderLeft: '4px solid #10b981',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 700 }}>
+                    <span>✅ Habits ({selectedDayHabits.filter((h) => h.logs[selectedDate] === 'done').length}/{selectedDayHabits.length} done)</span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
+                    {selectedDayHabits.slice(0, 6).map((h) => {
+                      const done = h.logs[selectedDate] === 'done';
+                      return (
+                        <span
+                          key={h.id}
+                          style={{
+                            fontSize: '0.7rem',
+                            padding: '3px 8px',
+                            borderRadius: 999,
+                            background: done ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-surface-soft)',
+                            color: done ? '#059669' : 'var(--text-secondary)',
+                            textDecoration: done ? 'line-through' : 'none',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {h.icon} {h.title}
+                        </span>
+                      );
+                    })}
+                    {selectedDayHabits.length > 6 && (
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', padding: '3px 4px' }}>
+                        +{selectedDayHabits.length - 6} more
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

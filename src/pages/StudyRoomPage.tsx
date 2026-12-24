@@ -368,7 +368,15 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
   };
 
   const handleStopAndSaveLiveSession = () => {
-    const mins = Math.max(1, Math.round(liveSeconds / 60));
+    setLiveSessionOn(false);
+    setLivePaused(false);
+    stopAmbient();
+    if (liveSeconds < 60) {
+      setLiveSeconds(0);
+      onToast('Session under 1 min — not logged');
+      return;
+    }
+    const mins = Math.round(liveSeconds / 60);
     const now = new Date();
     onLogSession({
       id: 'st-live-' + Date.now(),
@@ -379,10 +387,7 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
       goal: liveSubject.trim() || 'Focused Study',
       completedAt: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
-    setLiveSessionOn(false);
-    setLivePaused(false);
     setLiveSeconds(0);
-    stopAmbient();
     setActiveTab('stats');
     onToast(`Saved ${formatHoursMinutes(mins)} to your Study Stats 🔥`);
   };

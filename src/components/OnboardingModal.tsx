@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Cloud, Eye, EyeOff, KeyRound, Lock, Mail, Sparkles, User, X } from 'lucide-react';
 import {
   loadCloudState,
@@ -95,6 +95,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const isProfileStep = step === 0;
   const currentSlide = !isProfileStep ? SLIDES[step - 1] : null;
   const isLast = step === SLIDES.length;
+
+  // Allow dismissing modal via Escape key so users are never trapped (TC-008)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onComplete();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onComplete]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,6 +236,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Account and BloomSpace Guide"
+      onClick={onComplete}
       style={{
         position: 'absolute',
         inset: 0,
@@ -242,6 +255,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     >
       <div
         className="card"
+        onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
           maxWidth: 360,
@@ -271,25 +285,28 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           >
             <Sparkles size={12} /> {isProfileStep ? 'Welcome to BloomSpace' : currentSlide!.badge}
           </span>
-          {!isProfileStep && (
-            <button
-              onClick={onComplete}
-              style={{
-                border: 'none',
-                background: 'transparent',
-                color: 'var(--text-muted)',
-                fontSize: '0.76rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3,
-                fontFamily: 'inherit',
-              }}
-            >
-              Skip <X size={14} />
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label="Close modal"
+            onClick={onComplete}
+            style={{
+              border: 'none',
+              background: 'var(--bg-surface-soft)',
+              color: 'var(--text-secondary)',
+              width: 30,
+              height: 30,
+              borderRadius: '50%',
+              fontSize: '0.76rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontFamily: 'inherit',
+            }}
+          >
+            <X size={16} />
+          </button>
         </div>
 
         {isProfileStep ? (

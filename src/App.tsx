@@ -72,17 +72,54 @@ function loadInitialState(): AppState {
   return createInitialState();
 }
 
+const VALID_PAGES: PageId[] = ['quotes', 'calendar', 'habits', 'study', 'period', 'settings'];
+
+function getPageFromLocation(): PageId {
+  if (typeof window === 'undefined') return 'quotes';
+  const hashMatch = window.location.hash.match(/^#\/(quotes|calendar|habits|study|period|settings)$/);
+  if (hashMatch) return hashMatch[1] as PageId;
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  if (tab && VALID_PAGES.includes(tab as PageId)) return tab as PageId;
+  return 'quotes';
+}
+
 export const App: React.FC = () => {
   const [state, setState] = useState<AppState>(loadInitialState);
-  const [page, setPage] = useState<PageId>(() => {
-    if (typeof window !== 'undefined') {
-      const tab = new URLSearchParams(window.location.search).get('tab');
-      if (tab === 'quotes' || tab === 'calendar' || tab === 'habits' || tab === 'study' || tab === 'period' || tab === 'settings') {
-        return tab;
+  const [page, setPageState] = useState<PageId>(getPageFromLocation);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  const setPage = (next: PageId) => {
+    setPageState(next);
+    if (typeof window !== 'undefined' && !window.location.hash.includes('access_token=')) {
+      const targetHash = `#/${next}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
       }
     }
-    return 'quotes';
-  });
+  };
+
+  // Sync Browser Back / Forward with active module (TC-004)
+  useEffect(() => {
+    const syncFromHash = () => {
+      const hashMatch = window.location.hash.match(/^#\/(quotes|calendar|habits|study|period|settings)$/);
+      if (hashMatch) {
+        setPageState(hashMatch[1] as PageId);
+      }
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('popstate', syncFromHash);
+    };
+  }, []);
+
+  // Reset scroll position on tab switch so scroll never bleeds across modules (TC-004)
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+  }, [page]);
   const [showDrawer, setShowDrawer] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -938,7 +975,7 @@ export const App: React.FC = () => {
         </header>
 
         {/* Main Page Area */}
-        <main className="page-content">
+        <main className="page-content" ref={mainRef}>
           {page === 'quotes' && (
             <QuotesPage
               state={state}

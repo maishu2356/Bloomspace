@@ -102,7 +102,8 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
 
   // Add/Edit period dates
   const [periodStartInput, setPeriodStartInput] = useState(todayKey);
-  const [periodEndInput, setPeriodEndInput] = useState(addDays(todayKey, 4));
+  const [periodEndInput, setPeriodEndInput] = useState(todayKey);
+  const [periodDateError, setPeriodDateError] = useState<string | null>(null);
 
   // Daily check-in form state
   const existingLog: PeriodDailyLog = state.period.dailyLogs[selectedDate] ?? {
@@ -530,7 +531,8 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
           <button
             onClick={() => {
               setPeriodStartInput(todayKey);
-              setPeriodEndInput(addDays(todayKey, 4));
+              setPeriodEndInput(todayKey);
+              setPeriodDateError(null);
               setShowPeriodSheet(true);
             }}
             style={{
@@ -703,7 +705,8 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
             style={{ padding: '5px 10px', fontSize: '0.72rem', borderRadius: 999 }}
             onClick={() => {
               setPeriodStartInput(todayKey);
-              setPeriodEndInput(addDays(todayKey, 4));
+              setPeriodEndInput(todayKey);
+              setPeriodDateError(null);
               setShowPeriodSheet(true);
             }}
           >
@@ -876,6 +879,28 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
           })()}
         </div>
       )}
+
+      {/* MEDICAL & CONTRACEPTIVE DISCLAIMER (TC-014) */}
+      <div
+        className="card"
+        style={{
+          padding: '12px 14px',
+          background: 'rgba(245, 158, 11, 0.08)',
+          border: '1px solid rgba(245, 158, 11, 0.35)',
+          fontSize: '0.73rem',
+          lineHeight: 1.48,
+          color: 'var(--text-secondary)',
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: 9,
+        }}
+      >
+        <AlertTriangle size={16} style={{ color: '#d97706', flexShrink: 0, marginTop: 1 }} />
+        <div>
+          <strong style={{ color: 'var(--text-primary)' }}>Medical &amp; Contraceptive Disclaimer:</strong>{' '}
+          Cycle, period, and fertile/ovulation predictions are estimates only based on your logged dates. Do <b>not</b> use BloomSpace as medical advice, diagnosis, or contraception/birth control. Consult a qualified healthcare professional for medical concerns.
+        </div>
+      </div>
 
       {/* MY DAILY INSIGHTS CAROUSEL */}
       <div>
@@ -1127,11 +1152,47 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
               </div>
             )}
 
+            {/* Calendar Indicator Legend & Disclaimer (TC-014) */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '6px 12px',
+                marginTop: 12,
+                padding: '9px 11px',
+                borderRadius: 12,
+                background: 'var(--bg-surface-soft)',
+                fontSize: '0.68rem',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#f43f5e' }} /> Logged Period
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', border: '1.5px dashed #f43f5e' }} /> Predicted Period
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', border: '1.5px solid #14b8a6' }} /> Fertile / Ovulation Est.
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#475569' }} /> Late Day
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#8b5cf6' }} /> Logged Symptom
+              </span>
+            </div>
+
+            <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.4, textAlign: 'center' }}>
+              ⚠️ Estimates only — not for medical diagnosis or contraception.
+            </div>
+
             <button
               className="btn-primary"
-              style={{ width: '100%', marginTop: 14, background: '#f43f5e', borderRadius: 999 }}
+              style={{ width: '100%', marginTop: 10, background: '#f43f5e', borderRadius: 999 }}
               onClick={() => {
                 setShowFullCalendar(false);
+                setPeriodDateError(null);
                 setShowPeriodSheet(true);
               }}
             >
@@ -1217,7 +1278,7 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-header">
               <h3>Log Period Dates 🩸</h3>
-              <button className="icon-btn" onClick={() => setShowPeriodSheet(false)}>
+              <button className="icon-btn" aria-label="Close" onClick={() => setShowPeriodSheet(false)}>
                 <X size={20} />
               </button>
             </div>
@@ -1231,8 +1292,11 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
                     value={periodStartInput}
                     max={todayKey}
                     onChange={(e) => {
-                      setPeriodStartInput(e.target.value);
-                      setPeriodEndInput(addDays(e.target.value, 4));
+                      const val = e.target.value;
+                      setPeriodStartInput(val);
+                      setPeriodDateError(null);
+                      const suggestedEnd = addDays(val, 4);
+                      setPeriodEndInput(suggestedEnd > todayKey ? todayKey : suggestedEnd);
                     }}
                   />
                 </div>
@@ -1243,14 +1307,54 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
                     className="input-field"
                     value={periodEndInput}
                     min={periodStartInput}
-                    onChange={(e) => setPeriodEndInput(e.target.value)}
+                    max={todayKey}
+                    onChange={(e) => {
+                      setPeriodEndInput(e.target.value);
+                      setPeriodDateError(null);
+                    }}
                   />
                 </div>
               </div>
+              {periodDateError && (
+                <div
+                  role="alert"
+                  style={{
+                    background: 'rgba(225, 29, 72, 0.1)',
+                    color: '#e11d48',
+                    padding: '8px 11px',
+                    borderRadius: 11,
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {periodDateError}
+                </div>
+              )}
               <button
                 className="btn-primary"
                 style={{ background: '#f43f5e' }}
                 onClick={() => {
+                  if (!periodStartInput) {
+                    setPeriodDateError('Please choose a period start date.');
+                    return;
+                  }
+                  if (periodStartInput > todayKey) {
+                    setPeriodDateError('Period start date cannot be in the future.');
+                    return;
+                  }
+                  if (!periodEndInput) {
+                    setPeriodDateError('Please choose a period end date.');
+                    return;
+                  }
+                  if (periodEndInput < periodStartInput) {
+                    setPeriodDateError('End date cannot be earlier than start date.');
+                    return;
+                  }
+                  if (periodEndInput > todayKey) {
+                    setPeriodDateError('Period end date cannot be in the future.');
+                    return;
+                  }
+                  setPeriodDateError(null);
                   onLogPeriodStart(periodStartInput, periodEndInput);
                   setShowPeriodSheet(false);
                   onToast(`Period logged (${formatShortDate(periodStartInput)} – ${formatShortDate(periodEndInput)}) 🩸`);
@@ -1318,7 +1422,19 @@ export const PeriodTrackerPage: React.FC<PeriodTrackerPageProps> = ({
                       key={s.label}
                       className={`pill-chip ${symptoms.includes(s.label) ? 'active' : ''}`}
                       style={{ padding: '6px 11px', fontSize: '0.74rem' }}
-                      onClick={() => toggleItem(symptoms, s.label, setSymptoms)}
+                      onClick={() => {
+                        if (s.label === 'Everything is fine') {
+                          setSymptoms(['Everything is fine']);
+                        } else {
+                          const withoutFine = symptoms.filter((x) => x !== 'Everything is fine');
+                          if (withoutFine.includes(s.label)) {
+                            const next = withoutFine.filter((x) => x !== s.label);
+                            setSymptoms(next.length ? next : ['Everything is fine']);
+                          } else {
+                            setSymptoms([...withoutFine, s.label]);
+                          }
+                        }
+                      }}
                     >
                       {s.emoji} {s.label}
                     </button>
