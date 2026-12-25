@@ -13,7 +13,6 @@ import {
   Send,
   SlidersHorizontal,
   Sparkles,
-  ThumbsDown,
   X,
 } from 'lucide-react';
 import { AppState, PageId, QuoteCategory, QuoteItem } from '../types';
@@ -1144,25 +1143,6 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
         </div>
       )}
 
-      {/* Quick Swipe-Left / Swipe-Right Action Buttons for Accessibility & Desktop */}
-      {currentQuote && activeTab !== 'Saved' && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
-          <button
-            className="btn-soft"
-            style={{ flex: 1, maxWidth: 165, borderRadius: 999 }}
-            onClick={handleSwipeLeft}
-          >
-            <ThumbsDown size={15} /> Avoid this
-          </button>
-          <button
-            className="btn-primary"
-            style={{ flex: 1, maxWidth: 165, borderRadius: 999 }}
-            onClick={handleSwipeRight}
-          >
-            <Heart size={15} /> More like this
-          </button>
-        </div>
-      )}
         </>
       )}
 
