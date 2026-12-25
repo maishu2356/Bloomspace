@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   Flame,
+  Globe,
   Headphones,
   Link2,
   Lock,
@@ -68,6 +69,14 @@ interface RoomInfo {
   name: string;
   vibe: string;
   defaultMins: number;
+  isPublic?: boolean;
+}
+
+interface PublicLobbyEntry {
+  roomId: string;
+  roomName: string;
+  defaultMins: number;
+  hostName: string;
 }
 
 interface LivePeer {
@@ -117,8 +126,10 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
   const [alarmLabel, setAlarmLabel] = useState('');
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomMins, setNewRoomMins] = useState<number>(50);
+  const [newRoomVisibility, setNewRoomVisibility] = useState<'public' | 'private'>('public');
   const [joinRoomInput, setJoinRoomInput] = useState('');
   const [livePeers, setLivePeers] = useState<LivePeer[]>([]);
+  const [publicRooms, setPublicRooms] = useState<(PublicLobbyEntry & { count: number })[]>([]);
   const todayKey = getTodayKey();
   const [activeTab, setActiveTab] = useState<StudyTab>('rooms');
   const [statsRange, setStatsRange] = useState<StatsRange>('daily');
@@ -152,7 +163,7 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
   const [durationMins, setDurationMins] = useState(25);
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
-  const [sessionGoal, setSessionGoal] = useState('Aptitude & Revision');
+  const [sessionGoal, setSessionGoal] = useState('');
   const [ambientOn, setAmbientOn] = useState(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -587,6 +598,50 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
     };
   }, [activeRoom?.id, running, sessionGoal, state.settings.profile.name, state.settings.profile.avatarEmoji]);
 
+  // Shared Supabase Realtime Public Lobby (discovers real live Public rooms & broadcasts yours if Public)
+  useEffect(() => {
+    const myId = getOrCreateDeviceId();
+    const lobby = supabase.channel('bloom-public-lobby', {
+      config: { presence: { key: myId } },
+    });
+
+    const syncLobby = () => {
+      const pres = lobby.presenceState<PublicLobbyEntry>();
+      const byRoom = new Map<string, PublicLobbyEntry & { count: number }>();
+      Object.values(pres).forEach((entries) => {
+        entries.forEach((entry) => {
+          if (!entry?.roomId) return;
+          const prev = byRoom.get(entry.roomId);
+          if (prev) {
+            prev.count += 1;
+          } else {
+            byRoom.set(entry.roomId, { ...entry, count: 1 });
+          }
+        });
+      });
+      setPublicRooms(Array.from(byRoom.values()));
+    };
+
+    lobby
+      .on('presence', { event: 'sync' }, syncLobby)
+      .on('presence', { event: 'join' }, syncLobby)
+      .on('presence', { event: 'leave' }, syncLobby)
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED' && activeRoom?.isPublic) {
+          await lobby.track({
+            roomId: activeRoom.id,
+            roomName: activeRoom.name,
+            defaultMins: activeRoom.defaultMins,
+            hostName: state.settings.profile.name || 'Student',
+          });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(lobby);
+    };
+  }, [activeRoom?.id, activeRoom?.isPublic, activeRoom?.name, activeRoom?.defaultMins, state.settings.profile.name]);
+
   const buildInviteLink = (room: RoomInfo) => {
     const base = `${window.location.origin}${window.location.pathname}`;
     const q = new URLSearchParams({
@@ -623,15 +678,21 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
     e.preventDefault();
     const cleanName = newRoomName.trim() || 'My Study Room';
     const code = 'bloom-' + Math.random().toString(36).slice(2, 6);
+    const isPub = newRoomVisibility === 'public';
     const room: RoomInfo = {
       id: code,
       name: cleanName,
       vibe: `${newRoomMins}m focus session`,
       defaultMins: newRoomMins,
+      isPublic: isPub,
     };
     setNewRoomName('');
     enterRoom(room);
-    onToast(`Room created! Share the invite link with friends 🔗`);
+    onToast(
+      isPub
+        ? 'Public Room is live 🌐 Anyone can join or use your invite link!'
+        : 'Private Room created 🔒 Share the invite link with friends!'
+    );
   };
 
   const handleJoinByCode = (e: React.FormEvent) => {
@@ -676,7 +737,7 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px', fontSize: '0.74rem' }}>
           <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
-            Room Code: <b>{activeRoom.id}</b>
+            {activeRoom.isPublic ? '🌐 Public' : '🔒 Private'} · Code: <b>{activeRoom.id}</b>
           </span>
           <span style={{ color: '#22c55e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e' }} />
@@ -1211,10 +1272,87 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
                   </button>
                 ))}
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+                <button
+                  type="button"
+                  className={`pill-chip ${newRoomVisibility === 'public' ? 'active' : ''}`}
+                  style={{ padding: '7px 8px', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                  onClick={() => setNewRoomVisibility('public')}
+                >
+                  <Globe size={13} /> Public Room
+                </button>
+                <button
+                  type="button"
+                  className={`pill-chip ${newRoomVisibility === 'private' ? 'active' : ''}`}
+                  style={{ padding: '7px 8px', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                  onClick={() => setNewRoomVisibility('private')}
+                >
+                  <Lock size={13} /> Private (Invite Only)
+                </button>
+              </div>
               <button type="submit" className="btn-primary">
-                <Plus size={15} /> Create Room &amp; Get Invite Link
+                <Plus size={15} /> Create {newRoomVisibility === 'public' ? 'Public' : 'Private'} Room
               </button>
             </form>
+          </div>
+
+          {/* Live Public Rooms (Real-time via Supabase Lobby — zero fake rooms!) */}
+          <div className="card" style={{ padding: '14px 15px', display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 800, fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Globe size={15} style={{ color: '#22c55e' }} /> Live Public Rooms
+              </span>
+              <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#22c55e' }}>
+                {publicRooms.length} live
+              </span>
+            </div>
+            {publicRooms.length === 0 ? (
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textAlign: 'center', padding: '6px 0' }}>
+                No live public rooms right now — create a Public Room above to start one!
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {publicRooms.map((r) => (
+                  <div
+                    key={r.roomId}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '10px 12px',
+                      borderRadius: 14,
+                      background: 'var(--bg-surface-soft)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{r.roomName}</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                        Hosted by {r.hostName} · {r.defaultMins}m ·{' '}
+                        <span style={{ color: '#22c55e', fontWeight: 700 }}>{r.count} live</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: '7px 13px', fontSize: '0.76rem' }}
+                      onClick={() =>
+                        enterRoom({
+                          id: r.roomId,
+                          name: r.roomName,
+                          vibe: `${r.defaultMins}m focus session`,
+                          defaultMins: r.defaultMins,
+                          isPublic: true,
+                        })
+                      }
+                    >
+                      Join
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Join a Friend's Room via Link or Code */}
