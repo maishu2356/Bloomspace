@@ -1897,29 +1897,36 @@ export const App: React.FC = () => {
                   <input
                     type={showResetPw ? 'text' : 'password'}
                     className="input-field"
-                    placeholder="••••••••"
+                    placeholder="Enter new password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     minLength={6}
                     required
-                    style={{ paddingRight: 38 }}
+                    style={{ paddingRight: 42 }}
                   />
                   <button
                     type="button"
                     aria-label={showResetPw ? 'Hide password' : 'Show password'}
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setShowResetPw((s) => !s)}
                     style={{
                       position: 'absolute',
-                      right: 10,
+                      right: 6,
                       top: '50%',
                       transform: 'translateY(-50%)',
+                      zIndex: 2,
+                      width: 32,
+                      height: 32,
                       border: 'none',
                       background: 'transparent',
-                      color: 'var(--text-secondary)',
+                      color: showResetPw ? 'var(--accent-primary)' : 'var(--text-secondary)',
                       cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                     }}
                   >
-                    {showResetPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                    {showResetPw ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
@@ -1931,7 +1938,7 @@ export const App: React.FC = () => {
                 <input
                   type={showResetPw ? 'text' : 'password'}
                   className="input-field"
-                  placeholder="••••••••"
+                  placeholder="Re-enter new password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   minLength={6}

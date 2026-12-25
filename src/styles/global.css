@@ -445,6 +445,12 @@ body,
   color: #ffffff;
 }
 
+/* Hide browser's duplicate password reveal icon so custom eye toggle works cleanly */
+input[type='password']::-ms-reveal,
+input[type='password']::-ms-clear {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

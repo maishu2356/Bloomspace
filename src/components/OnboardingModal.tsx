@@ -518,32 +518,41 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <input
                     type={showPassword ? 'text' : 'password'}
                     className="input-field"
-                    placeholder="••••••••"
+                    placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     minLength={6}
                     required
-                    style={{ paddingRight: 40 }}
+                    autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                    style={{ paddingRight: 44 }}
                   />
                   <button
                     type="button"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword((s) => !s)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowPassword((s) => !s);
+                    }}
                     style={{
                       position: 'absolute',
-                      right: 10,
+                      right: 6,
                       top: '50%',
                       transform: 'translateY(-50%)',
+                      zIndex: 2,
+                      width: 34,
+                      height: 34,
                       border: 'none',
                       background: 'transparent',
-                      color: 'var(--text-secondary)',
+                      color: showPassword ? 'var(--accent-primary)' : 'var(--text-secondary)',
                       cursor: 'pointer',
-                      padding: 4,
+                      padding: 0,
                       display: 'inline-flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                     }}
                   >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
               </div>
@@ -568,22 +577,30 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   <button
                     type="button"
                     aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    onClick={() => setShowConfirmPassword((s) => !s)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowConfirmPassword((s) => !s);
+                    }}
                     style={{
                       position: 'absolute',
-                      right: 10,
+                      right: 6,
                       top: '50%',
                       transform: 'translateY(-50%)',
+                      zIndex: 2,
+                      width: 34,
+                      height: 34,
                       border: 'none',
                       background: 'transparent',
-                      color: 'var(--text-secondary)',
+                      color: showConfirmPassword ? 'var(--accent-primary)' : 'var(--text-secondary)',
                       cursor: 'pointer',
-                      padding: 4,
+                      padding: 0,
                       display: 'inline-flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                     }}
                   >
-                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
               </div>
