@@ -1,10 +1,10 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications, LocalNotificationSchema } from '@capacitor/local-notifications';
 import { AppState } from '../types';
-import { addDays, getTodayKey, parseDateKey } from './dateUtils';
+import { addDays, getTodayKey, isHabitScheduledOnDate, parseDateKey } from './dateUtils';
 
-const ALARM_CHANNEL_ID = 'bloomspace_alarms_v1';
-const REMINDER_CHANNEL_ID = 'bloomspace_reminders_v1';
+const ALARM_CHANNEL_ID = 'bloomspace_alarms_v2';
+const REMINDER_CHANNEL_ID = 'bloomspace_reminders_v2';
 
 let channelReady = false;
 
@@ -37,11 +37,13 @@ export async function initNativeAlarms(
 
       await LocalNotifications.createChannel({
         id: REMINDER_CHANNEL_ID,
-        name: 'BloomSpace Reminders',
-        description: 'Calendar, habit, and daily wellness reminders',
-        importance: 4,
-        visibility: 1,
+        name: 'BloomSpace Reminders (Pop-Over)',
+        description: 'High-priority Calendar, Habit & Birthday reminders that pop over other apps',
+        importance: 5, // MAX / Heads-up pop-over banner over other apps
+        visibility: 1, // Show on lock screen
         vibration: true,
+        lights: true,
+        lightColor: '#e87fa5',
       });
 
       await LocalNotifications.registerActionTypes({
@@ -136,13 +138,16 @@ export async function syncNativeAlarms(state: AppState): Promise<void> {
       });
     }
 
-    // 2. Calendar Events & Alarms (next 7 days)
+    // 2. Calendar Events, Birthdays & Alarms (pops over other apps)
     for (const ev of state.events) {
-      if (ev.completed || !ev.startTime) continue;
+      if (ev.completed) continue;
       const isAlarm = ev.alertType === 'alarm';
       if (!isAlarm && !state.settings.notificationsEnabled) continue;
 
-      const dt = buildDateTime(ev.date >= todayKey ? ev.date : todayKey, ev.startTime);
+      // If no specific time (e.g., all-day Birthday), alert at 09:00 AM on that day
+      const timeStr = ev.startTime || '09:00';
+      const targetDate = ev.date >= todayKey ? ev.date : todayKey;
+      const dt = buildDateTime(targetDate, timeStr);
       if (!dt || dt <= now) continue;
 
       toSchedule.push({
@@ -154,7 +159,7 @@ export async function syncNativeAlarms(state: AppState): Promise<void> {
           : `${isAlarm ? '⏰ ' : '🔔 '}${ev.title}`,
         body: discreet
           ? 'Open BloomSpace to view your alert.'
-          : ev.notes || `Scheduled for ${ev.startTime}`,
+          : ev.notes || (ev.startTime ? `Scheduled for ${ev.startTime}` : 'Today on your Calendar'),
         channelId: isAlarm ? ALARM_CHANNEL_ID : REMINDER_CHANNEL_ID,
         actionTypeId: isAlarm ? 'BLOOM_ALARM_ACTIONS' : undefined,
         ongoing: isAlarm,
@@ -163,8 +168,35 @@ export async function syncNativeAlarms(state: AppState): Promise<void> {
       });
     }
 
+    // 3. Habit Reminders & Time Blocks (today & tomorrow, pops over other apps)
+    if (state.settings.notificationsEnabled) {
+      const tomorrowKey = addDays(todayKey, 1);
+      for (const h of state.habits) {
+        if (h.archived) continue;
+        const times = Array.from(
+          new Set([...(h.reminderTimes ?? []), ...(h.durationStart ? [h.durationStart] : [])])
+        );
+        for (const t of times) {
+          for (const dKey of [todayKey, tomorrowKey]) {
+            if (dKey === todayKey && h.logs[todayKey] === 'done') continue;
+            if (!isHabitScheduledOnDate(h, dKey)) continue;
+            const dt = buildDateTime(dKey, t);
+            if (!dt || dt <= now) continue;
+            toSchedule.push({
+              id: nextId++,
+              title: discreet ? 'BloomSpace Reminder 🌸' : `${h.icon} ${h.title}`,
+              body: discreet ? 'Open BloomSpace to view your alert.' : `Habit reminder · ${t}`,
+              channelId: REMINDER_CHANNEL_ID,
+              autoCancel: true,
+              schedule: { at: dt, allowWhileIdle: true },
+            });
+          }
+        }
+      }
+    }
+
     if (toSchedule.length > 0) {
-      await LocalNotifications.schedule({ notifications: toSchedule.slice(0, 40) });
+      await LocalNotifications.schedule({ notifications: toSchedule.slice(0, 55) });
     }
   } catch {
     // Ignore scheduling errors when permissions aren't granted yet

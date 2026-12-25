@@ -259,10 +259,10 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  // Keep native Android exact alarms synced whenever Calendar events or Study alarms change
+  // Keep native Android exact alarms & pop-over reminders synced whenever Calendar, Habits, or Study alarms change
   useEffect(() => {
     syncNativeAlarms(state);
-  }, [state.events, state.study.alarms, state.settings.notificationsEnabled, state.settings.discreetNotifications]);
+  }, [state.events, state.habits, state.study.alarms, state.settings.notificationsEnabled, state.settings.discreetNotifications]);
 
   // Listen for Stop / Snooze taps from OS heads-up alarm notification over other apps
   useEffect(() => {
