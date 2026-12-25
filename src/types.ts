@@ -174,6 +174,7 @@ export interface AppSettings {
   font: FontId;
   followedCategories: string[];
   customCategories?: string[];
+  hiddenQuoteCategories?: string[];
   calendarTypes?: CalendarTypeSpec[];
   habitCategories?: string[];
   journalTags?: string[];

@@ -18,6 +18,7 @@ import {
   Upload,
   User,
   Volume2,
+  X,
 } from 'lucide-react';
 import { AppSettings, AppState, FontId, ThemeId } from '../types';
 import { ALL_QUOTE_CATEGORIES, BONUS_QUOTE_CATEGORIES } from '../data/initialData';
@@ -84,13 +85,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const hiddenTopics = settings.hiddenQuoteCategories ?? [];
   const allTopics = Array.from(
     new Set([
       ...ALL_QUOTE_CATEGORIES,
       ...BONUS_QUOTE_CATEGORIES,
       ...(settings.customCategories ?? []),
     ])
-  );
+  ).filter((cat) => !hiddenTopics.includes(cat));
+
+  const handleDeleteTopic = (cat: string) => {
+    if (allTopics.length <= 1) {
+      onToast('Keep at least 1 topic 🌸');
+      return;
+    }
+    const nextFollowed = settings.followedCategories.filter((c) => c !== cat);
+    const remaining = allTopics.filter((c) => c !== cat);
+    onUpdateSettings({
+      customCategories: (settings.customCategories ?? []).filter((c) => c !== cat),
+      hiddenQuoteCategories: hiddenTopics.includes(cat) ? hiddenTopics : [...hiddenTopics, cat],
+      followedCategories: nextFollowed.length > 0 ? nextFollowed : [remaining[0]],
+    });
+    onToast(`Removed topic "${cat}"`);
+  };
 
   const toggleCategory = (cat: string) => {
     const exists = settings.followedCategories.includes(cat);
@@ -111,6 +128,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     const custom = settings.customCategories ?? [];
     onUpdateSettings({
       customCategories: custom.includes(clean) ? custom : [...custom, clean],
+      hiddenQuoteCategories: hiddenTopics.filter((c) => c !== clean),
       followedCategories: settings.followedCategories.includes(clean)
         ? settings.followedCategories
         : [...settings.followedCategories, clean],
@@ -647,17 +665,74 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {allTopics.map((cat) => {
             const on = settings.followedCategories.includes(cat);
             return (
-              <button
+              <div
                 key={cat}
                 className={`pill-chip ${on ? 'active' : ''}`}
+                style={{
+                  padding: '5px 8px 5px 11px',
+                  fontSize: '0.75rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  cursor: 'pointer',
+                }}
                 onClick={() => toggleCategory(cat)}
               >
-                {on ? '✓ ' : '+ '}
-                {cat}
-              </button>
+                <span>
+                  {on ? '✓ ' : '+ '}
+                  {cat}
+                </span>
+                {allTopics.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Delete topic ${cat}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteTopic(cat);
+                    }}
+                    style={{
+                      border: 'none',
+                      background: on ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.14)',
+                      color: 'inherit',
+                      width: 15,
+                      height: 15,
+                      borderRadius: '50%',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 0,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <X size={9} />
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
+        {hiddenTopics.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              onUpdateSettings({ hiddenQuoteCategories: [] });
+              onToast('Default topics restored ✨');
+            }}
+            style={{
+              alignSelf: 'flex-start',
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--accent-primary)',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              padding: 0,
+              fontFamily: 'inherit',
+            }}
+          >
+            ↺ Restore default topics
+          </button>
+        )}
       </div>
 
       {/* GitHub Cloud Sync (Private Gist Storage) */}

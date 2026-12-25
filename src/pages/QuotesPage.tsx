@@ -80,8 +80,11 @@ export const QuotesPage: React.FC<QuotesPageProps> = ({
 
   const allAvailableCategories = useMemo(() => {
     const custom = state.settings.customCategories ?? [];
-    return Array.from(new Set([...ALL_QUOTE_CATEGORIES, ...BONUS_QUOTE_CATEGORIES, ...custom]));
-  }, [state.settings.customCategories]);
+    const hidden = state.settings.hiddenQuoteCategories ?? [];
+    return Array.from(new Set([...ALL_QUOTE_CATEGORIES, ...BONUS_QUOTE_CATEGORIES, ...custom])).filter(
+      (cat) => !hidden.includes(cat)
+    );
+  }, [state.settings.customCategories, state.settings.hiddenQuoteCategories]);
 
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const lastTapTimeRef = useRef<number>(0);
