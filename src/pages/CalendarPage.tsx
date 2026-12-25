@@ -124,12 +124,9 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [viewYear, setViewYear] = useState(todayDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(todayDate.getMonth());
   const [selectedDate, setSelectedDate] = useState(todayKey);
-  // Empty = show ALL events; clicking a chip filters to only selected categories!
+  // Unified multi-select filter: empty = show all (except Cycle which is private until tapped);
+  // tapping 1 or more chips shows ALL selected categories simultaneously below!
   const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
-  // Cross-module Calendar layers (TC-015): Habits, Study, and privacy-toggleable Cycle
-  const [showHabitsLayer, setShowHabitsLayer] = useState(true);
-  const [showStudyLayer, setShowStudyLayer] = useState(true);
-  const [showCycleLayer, setShowCycleLayer] = useState(false);
   const [showAddType, setShowAddType] = useState(false);
   const [newTypeInput, setNewTypeInput] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -182,13 +179,24 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [color, setColor] = useState(EVENT_DEFAULT_COLORS.course);
   const [notes, setNotes] = useState('');
 
+  const eventTypeFilters = useMemo(
+    () => selectedFilters.filter((f) => f !== '__habits__' && f !== '__study__' && f !== '__cycle__'),
+    [selectedFilters]
+  );
+  const isAllMode = selectedFilters.length === 0;
+  const showEventsSection = isAllMode || eventTypeFilters.length > 0;
+  const showHabitsLayer = isAllMode || selectedFilters.includes('__habits__');
+  const showStudyLayer = isAllMode || selectedFilters.includes('__study__');
+  const showCycleLayer = selectedFilters.includes('__cycle__');
+
   const filteredEvents = useMemo(() => {
-    if (selectedFilters.length === 0) return state.events;
+    if (isAllMode) return state.events;
+    if (eventTypeFilters.length === 0) return [];
     return state.events.filter((ev) => {
       const normalizedType = ev.type === 'birthday' ? 'event' : ev.type;
-      return selectedFilters.includes(normalizedType);
+      return eventTypeFilters.includes(normalizedType);
     });
-  }, [state.events, selectedFilters]);
+  }, [state.events, isAllMode, eventTypeFilters]);
 
   const monthCells = useMemo(() => getMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
   const weekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
@@ -445,7 +453,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
         </button>
       </div>
 
-      {/* Calendar Layer Filters (none selected = All shown; tap to filter!) */}
+      {/* Unified Multi-Select Calendar Filters (none selected = All; tap 1 or more to show simultaneously!) */}
       <div className="h-scroll">
         {calTypes.map((item) => {
           const on = selectedFilters.includes(item.id);
@@ -461,27 +469,27 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
           );
         })}
         <button
-          className={`pill-chip ${showHabitsLayer ? 'active' : ''}`}
+          className={`pill-chip ${selectedFilters.includes('__habits__') ? 'active' : ''}`}
           style={{ padding: '5px 11px', fontSize: '0.72rem' }}
-          onClick={() => setShowHabitsLayer((v) => !v)}
+          onClick={() => toggleLayer('__habits__')}
         >
           ✅ Habits
         </button>
         <button
-          className={`pill-chip ${showStudyLayer ? 'active' : ''}`}
+          className={`pill-chip ${selectedFilters.includes('__study__') ? 'active' : ''}`}
           style={{ padding: '5px 11px', fontSize: '0.72rem' }}
-          onClick={() => setShowStudyLayer((v) => !v)}
+          onClick={() => toggleLayer('__study__')}
         >
           📖 Study
         </button>
         {state.settings.profile.gender !== 'male' && (
           <button
-            className={`pill-chip ${showCycleLayer ? 'active' : ''}`}
+            className={`pill-chip ${selectedFilters.includes('__cycle__') ? 'active' : ''}`}
             style={{ padding: '5px 11px', fontSize: '0.72rem' }}
-            onClick={() => setShowCycleLayer((v) => !v)}
+            onClick={() => toggleLayer('__cycle__')}
             title="Privacy toggle for showing logged period days on Calendar"
           >
-            🪶 Cycle {showCycleLayer ? 'ON' : 'Hidden'}
+            🪶 Cycle
           </button>
         )}
       </div>
@@ -836,12 +844,16 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
             </button>
           </div>
 
-          {selectedDayEvents.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: '16px 14px', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-              Clear schedule for {formatShortDate(selectedDate)}.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {showEventsSection && (
+            selectedDayEvents.length === 0 ? (
+              (isAllMode && selectedDayHabits.length === 0 && selectedDayStudy.length === 0) ||
+              eventTypeFilters.length > 0 ? (
+                <div className="card" style={{ textAlign: 'center', padding: '14px 14px', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                  No {eventTypeFilters.length > 0 ? eventTypeFilters.join(' / ') : 'events'} for {formatShortDate(selectedDate)}.
+                </div>
+              ) : null
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {selectedDayEvents.map((ev) => (
                 <div
                   key={ev.id}
@@ -920,13 +932,19 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                   </button>
                 </div>
               ))}
-            </div>
+              </div>
+            )
           )}
 
-          {/* Unified Cross-Module Day Summary (Habits, Study Sessions & Privacy-Toggleable Cycle) */}
-          {(selectedDayHabits.length > 0 || selectedDayStudy.length > 0 || selectedDayIsPeriod) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 9 }}>
-              {selectedDayIsPeriod && (
+          {/* Unified Cross-Module Day Sections (every pressed category appears simultaneously below!) */}
+          {(selectedFilters.includes('__cycle__') ||
+            selectedFilters.includes('__study__') ||
+            selectedFilters.includes('__habits__') ||
+            selectedDayHabits.length > 0 ||
+            selectedDayStudy.length > 0 ||
+            selectedDayIsPeriod) && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 9 }}>
+              {(selectedFilters.includes('__cycle__') || selectedDayIsPeriod) && (
                 <div
                   className="card"
                   style={{
@@ -935,12 +953,15 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                     borderLeft: '4px solid #f43f5e',
                     fontSize: '0.8rem',
                     fontWeight: 700,
+                    color: selectedDayIsPeriod ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  🪶 Logged Period Day
+                  {selectedDayIsPeriod
+                    ? '🪶 Logged Period Day'
+                    : `🪶 Cycle · No period logged on ${formatShortDate(selectedDate)}`}
                 </div>
               )}
-              {selectedDayStudy.length > 0 && (
+              {(selectedFilters.includes('__study__') || selectedDayStudy.length > 0) && (
                 <div
                   className="card"
                   style={{
@@ -948,21 +969,47 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                     borderRadius: 16,
                     borderLeft: '4px solid #6366f1',
                     display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 8,
+                    flexDirection: 'column',
+                    gap: 4,
                     fontSize: '0.8rem',
                   }}
                 >
-                  <span style={{ fontWeight: 700 }}>
-                    📖 {selectedDayStudy.length} Study session{selectedDayStudy.length > 1 ? 's' : ''}
-                  </span>
-                  <span style={{ fontWeight: 700, color: '#6366f1', fontSize: '0.75rem' }}>
-                    {selectedDayStudy.reduce((sum, s) => sum + s.minutes, 0)}m total
-                  </span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontWeight: 700 }}>
+                      📖 Study {selectedDayStudy.length > 0 ? `(${selectedDayStudy.length} session${selectedDayStudy.length > 1 ? 's' : ''})` : ''}
+                    </span>
+                    {selectedDayStudy.length > 0 ? (
+                      <span style={{ fontWeight: 700, color: '#6366f1', fontSize: '0.75rem' }}>
+                        {selectedDayStudy.reduce((sum, s) => sum + s.minutes, 0)}m total
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                        No sessions on {formatShortDate(selectedDate)}
+                      </span>
+                    )}
+                  </div>
+                  {selectedDayStudy.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
+                      {selectedDayStudy.map((s) => (
+                        <span
+                          key={s.id}
+                          style={{
+                            fontSize: '0.7rem',
+                            padding: '3px 8px',
+                            borderRadius: 999,
+                            background: 'rgba(99, 102, 241, 0.12)',
+                            color: '#6366f1',
+                            fontWeight: 600,
+                          }}
+                        >
+                          {s.goal} · {s.minutes}m
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
-              {selectedDayHabits.length > 0 && (
+              {(selectedFilters.includes('__habits__') || selectedDayHabits.length > 0) && (
                 <div
                   className="card"
                   style={{
@@ -975,34 +1022,46 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 700 }}>
-                    <span>✅ Habits ({selectedDayHabits.filter((h) => h.logs[selectedDate] === 'done').length}/{selectedDayHabits.length} done)</span>
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
-                    {selectedDayHabits.slice(0, 6).map((h) => {
-                      const done = h.logs[selectedDate] === 'done';
-                      return (
-                        <span
-                          key={h.id}
-                          style={{
-                            fontSize: '0.7rem',
-                            padding: '3px 8px',
-                            borderRadius: 999,
-                            background: done ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-surface-soft)',
-                            color: done ? '#059669' : 'var(--text-secondary)',
-                            textDecoration: done ? 'line-through' : 'none',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {h.icon} {h.title}
-                        </span>
-                      );
-                    })}
-                    {selectedDayHabits.length > 6 && (
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', padding: '3px 4px' }}>
-                        +{selectedDayHabits.length - 6} more
+                    <span>
+                      ✅ Habits{' '}
+                      {selectedDayHabits.length > 0
+                        ? `(${selectedDayHabits.filter((h) => h.logs[selectedDate] === 'done').length}/${selectedDayHabits.length} done)`
+                        : ''}
+                    </span>
+                    {selectedDayHabits.length === 0 && (
+                      <span style={{ fontSize: '0.73rem', fontWeight: 500, color: 'var(--text-muted)' }}>
+                        None on {formatShortDate(selectedDate)}
                       </span>
                     )}
                   </div>
+                  {selectedDayHabits.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
+                      {selectedDayHabits.slice(0, 6).map((h) => {
+                        const done = h.logs[selectedDate] === 'done';
+                        return (
+                          <span
+                            key={h.id}
+                            style={{
+                              fontSize: '0.7rem',
+                              padding: '3px 8px',
+                              borderRadius: 999,
+                              background: done ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-surface-soft)',
+                              color: done ? '#059669' : 'var(--text-secondary)',
+                              textDecoration: done ? 'line-through' : 'none',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {h.icon} {h.title}
+                          </span>
+                        );
+                      })}
+                      {selectedDayHabits.length > 6 && (
+                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', padding: '3px 4px' }}>
+                          +{selectedDayHabits.length - 6} more
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
