@@ -42,9 +42,6 @@ const COLOR_SWATCHES = ['#667eea', '#e87fa5', '#58b4ec', '#22c55e', '#f59e0b', '
 
 const DEFAULT_CAL_TYPES: { id: string; label: string; emoji: string }[] = [
   { id: 'event', label: 'Event', emoji: '📅' },
-  { id: 'course', label: 'Course', emoji: '🎓' },
-  { id: 'goal', label: 'Goal', emoji: '🎯' },
-  { id: 'reminder', label: 'Reminder', emoji: '🔔' },
 ];
 
 const EVENT_DEFAULT_COLORS: Record<string, string> = {

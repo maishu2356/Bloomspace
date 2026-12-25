@@ -79,9 +79,11 @@ const VALID_PAGES: PageId[] = ['quotes', 'calendar', 'habits', 'study', 'period'
 
 function getPageFromLocation(): PageId {
   if (typeof window === 'undefined') return 'quotes';
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('room')) return 'study';
   const hashMatch = window.location.hash.match(/^#\/(quotes|calendar|habits|study|period|settings)$/);
   if (hashMatch) return hashMatch[1] as PageId;
-  const tab = new URLSearchParams(window.location.search).get('tab');
+  const tab = params.get('tab');
   if (tab && VALID_PAGES.includes(tab as PageId)) return tab as PageId;
   return 'quotes';
 }

@@ -7,13 +7,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Flame,
   Headphones,
+  Link2,
   Lock,
   Pause,
   Play,
   Plus,
   RotateCcw,
+  Share2,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -26,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppState, StudyAlarm, StudySession } from '../types';
+import { getOrCreateDeviceId, supabase } from '../utils/supabaseClient';
 import {
   addDays,
   formatShortDate,
@@ -66,26 +70,13 @@ interface RoomInfo {
   defaultMins: number;
 }
 
-const STUDY_ROOMS: RoomInfo[] = [
-  {
-    id: 'library',
-    name: 'Deep Focus Session',
-    vibe: '50 min focus · 10 min break',
-    defaultMins: 50,
-  },
-  {
-    id: 'five-am',
-    name: 'Classic Pomodoro Sprint',
-    vibe: '25 min focus · 5 min break',
-    defaultMins: 25,
-  },
-  {
-    id: 'coding',
-    name: 'Extended Focus Block',
-    vibe: '45 min focus · 10 min break',
-    defaultMins: 45,
-  },
-];
+interface LivePeer {
+  clientId: string;
+  name: string;
+  emoji: string;
+  goal: string;
+  running: boolean;
+}
 
 const REWARD_TIERS = [
   { name: 'Seedling', minDays: 1, icon: '🌱' },
@@ -124,6 +115,10 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
 }) => {
   const [alarmTime, setAlarmTime] = useState('16:00');
   const [alarmLabel, setAlarmLabel] = useState('');
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomMins, setNewRoomMins] = useState<number>(50);
+  const [joinRoomInput, setJoinRoomInput] = useState('');
+  const [livePeers, setLivePeers] = useState<LivePeer[]>([]);
   const todayKey = getTodayKey();
   const [activeTab, setActiveTab] = useState<StudyTab>('rooms');
   const [statsRange, setStatsRange] = useState<StatsRange>('daily');
@@ -534,28 +529,158 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
 
   const monthlyStreakPct = Math.min(100, Math.round((state.study.dailyStreak / 30) * 100));
 
+  // Auto-join friend's study room if opened via ?room=... invite link
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('room')?.trim();
+    if (code) {
+      const rName = params.get('name')?.trim() || `Study Room (${code})`;
+      const rMins = Math.max(5, Math.min(180, Number(params.get('mins')) || 50));
+      setActiveRoom({ id: code, name: rName, vibe: `${rMins}m focus session`, defaultMins: rMins });
+      setDurationMins(rMins);
+      setSecondsLeft(rMins * 60);
+      setActiveTab('rooms');
+    }
+  }, []);
+
+  // Real Supabase Realtime Presence when inside an invite-link study room
+  useEffect(() => {
+    if (!activeRoom) {
+      setLivePeers([]);
+      return;
+    }
+    const myId = getOrCreateDeviceId();
+    const channel = supabase.channel(`bloom-room-${activeRoom.id}`, {
+      config: { presence: { key: myId } },
+    });
+
+    const syncPeers = () => {
+      const presenceState = channel.presenceState<LivePeer>();
+      const others: LivePeer[] = [];
+      Object.entries(presenceState).forEach(([key, list]) => {
+        if (key !== myId && list && list.length > 0) {
+          others.push(list[0]);
+        }
+      });
+      setLivePeers(others);
+    };
+
+    channel
+      .on('presence', { event: 'sync' }, syncPeers)
+      .on('presence', { event: 'join' }, syncPeers)
+      .on('presence', { event: 'leave' }, syncPeers)
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.track({
+            clientId: myId,
+            name: state.settings.profile.name || 'Friend',
+            emoji: state.settings.profile.avatarEmoji || '🌸',
+            goal: sessionGoal || 'Focusing',
+            running,
+          });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [activeRoom?.id, running, sessionGoal, state.settings.profile.name, state.settings.profile.avatarEmoji]);
+
+  const buildInviteLink = (room: RoomInfo) => {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const q = new URLSearchParams({
+      room: room.id,
+      name: room.name,
+      mins: String(room.defaultMins),
+    });
+    return `${base}?${q.toString()}`;
+  };
+
+  const handleShareRoomInvite = async (room: RoomInfo) => {
+    const url = buildInviteLink(room);
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Join my BloomSpace Study Room: ${room.name}`,
+          text: `Study with me in "${room.name}" on BloomSpace!`,
+          url,
+        });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      onToast('Invite link copied! Share it with friends 🔗');
+    } catch {
+      onToast(`Room code: ${room.id}`);
+    }
+  };
+
+  const handleCreateCustomRoom = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newRoomName.trim() || 'My Study Room';
+    const code = 'bloom-' + Math.random().toString(36).slice(2, 6);
+    const room: RoomInfo = {
+      id: code,
+      name: cleanName,
+      vibe: `${newRoomMins}m focus session`,
+      defaultMins: newRoomMins,
+    };
+    setNewRoomName('');
+    enterRoom(room);
+    onToast(`Room created! Share the invite link with friends 🔗`);
+  };
+
+  const handleJoinByCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = joinRoomInput.trim();
+    if (!raw) return;
+    let code = raw;
+    let rName = `Study Room (${raw})`;
+    let rMins = 50;
+    try {
+      if (raw.includes('http')) {
+        const u = new URL(raw);
+        code = u.searchParams.get('room') || raw;
+        rName = u.searchParams.get('name') || `Study Room (${code})`;
+        rMins = Math.max(5, Math.min(180, Number(u.searchParams.get('mins')) || 50));
+      }
+    } catch {
+      // treat as plain code
+    }
+    setJoinRoomInput('');
+    enterRoom({ id: code, name: rName, vibe: `${rMins}m focus session`, defaultMins: rMins });
+  };
+
   // INSIDE A POMODORO STUDY ROOM
   if (activeRoom) {
     const elapsedMins = Math.max(1, Math.round((durationMins * 60 - secondsLeft) / 60));
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <button className="btn-soft" onClick={leaveRoom} style={{ padding: '7px 12px' }}>
-            <ArrowLeft size={15} /> Leave Room
+            <ArrowLeft size={15} /> Leave
           </button>
-          <span
-            style={{
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              color: '#22c55e',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-            }}
+          <button
+            className="btn-primary"
+            onClick={() => handleShareRoomInvite(activeRoom)}
+            style={{ padding: '7px 12px', fontSize: '0.76rem', borderRadius: 999 }}
           >
+            <Share2 size={14} /> Invite Friend
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px', fontSize: '0.74rem' }}>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+            Room Code: <b>{activeRoom.id}</b>
+          </span>
+          <span style={{ color: '#22c55e', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e' }} />
-            Solo Focus Mode
+            {livePeers.length + 1} live in room
           </span>
         </div>
 
@@ -651,36 +776,61 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
 
         <div>
           <div className="section-title" style={{ marginTop: 2 }}>
-            Your Focus Status
+            In This Room ({livePeers.length + 1})
           </div>
-          <div className="card" style={{ padding: 12, border: '1.5px solid var(--accent-primary)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '1.35rem' }}>{state.settings.profile.avatarEmoji}</span>
-              <span
+          <div style={{ display: 'grid', gridTemplateColumns: livePeers.length > 0 ? '1fr 1fr' : '1fr', gap: 8 }}>
+            <div className="card" style={{ padding: 12, border: '1.5px solid var(--accent-primary)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '1.35rem' }}>{state.settings.profile.avatarEmoji}</span>
+                <span
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    color: running ? '#22c55e' : 'var(--text-muted)',
+                  }}
+                >
+                  {running ? 'FOCUSING' : 'READY'}
+                </span>
+              </div>
+              <div style={{ fontWeight: 700, fontSize: '0.84rem', marginTop: 6 }}>
+                {state.settings.profile.name || 'You'}
+              </div>
+              <div
                 style={{
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  color: running ? '#22c55e' : 'var(--text-muted)',
+                  fontSize: '0.72rem',
+                  color: 'var(--text-secondary)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
-                {running ? 'FOCUSING' : 'READY'}
-              </span>
+                {sessionGoal || 'Focus Session'}
+              </div>
             </div>
-            <div style={{ fontWeight: 700, fontSize: '0.84rem', marginTop: 6 }}>
-              {state.settings.profile.name || 'You'}
-            </div>
-            <div
-              style={{
-                fontSize: '0.72rem',
-                color: 'var(--text-secondary)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {sessionGoal || 'Solo Focus Session'}
-            </div>
+
+            {livePeers.map((peer) => (
+              <div key={peer.clientId} className="card" style={{ padding: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '1.35rem' }}>{peer.emoji}</span>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: peer.running ? '#22c55e' : 'var(--text-muted)' }}>
+                    {peer.running ? 'FOCUSING' : 'READY'}
+                  </span>
+                </div>
+                <div style={{ fontWeight: 700, fontSize: '0.84rem', marginTop: 6 }}>{peer.name}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{peer.goal}</div>
+              </div>
+            ))}
           </div>
+          {livePeers.length === 0 && (
+            <button
+              type="button"
+              className="btn-soft"
+              onClick={() => handleShareRoomInvite(activeRoom)}
+              style={{ width: '100%', marginTop: 8, fontSize: '0.76rem' }}
+            >
+              <Copy size={13} /> Copy Invite Link to Study With Friends
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1033,37 +1183,58 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
             </div>
           </div>
 
-          <div>
-            <div className="section-title" style={{ marginTop: 2 }}>
-              Solo Focus Rooms
+          {/* Create Your Own Study Room + Invite Friends via Link */}
+          <div className="card" style={{ padding: '15px 15px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontWeight: 800, fontSize: '0.92rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Users size={16} style={{ color: 'var(--accent-primary)' }} /> Create a Study Room
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {STUDY_ROOMS.map((room) => (
-                <div
-                  key={room.id}
-                  className="card"
-                  style={{
-                    padding: '14px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.93rem' }}>{room.name}</div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 2 }}>{room.vibe}</div>
-                  </div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+              Start your own live focus room and share the invite link so friends can join and study with you in real time.
+            </div>
+            <form onSubmit={handleCreateCustomRoom} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <input
+                className="input-field"
+                placeholder="Room name (optional)..."
+                value={newRoomName}
+                onChange={(e) => setNewRoomName(e.target.value)}
+              />
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {[25, 45, 50, 60].map((m) => (
                   <button
-                    className="btn-primary"
-                    style={{ padding: '9px 14px', fontSize: '0.8rem' }}
-                    onClick={() => enterRoom(room)}
+                    key={m}
+                    type="button"
+                    className={`pill-chip ${newRoomMins === m ? 'active' : ''}`}
+                    style={{ flex: 1, padding: '6px 4px', fontSize: '0.74rem', textAlign: 'center' }}
+                    onClick={() => setNewRoomMins(m)}
                   >
-                    Start
+                    {m}m
                   </button>
-                </div>
-              ))}
+                ))}
+              </div>
+              <button type="submit" className="btn-primary">
+                <Plus size={15} /> Create Room &amp; Get Invite Link
+              </button>
+            </form>
+          </div>
+
+          {/* Join a Friend's Room via Link or Code */}
+          <div className="card" style={{ padding: '14px 15px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ fontWeight: 800, fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Link2 size={15} style={{ color: 'var(--accent-primary)' }} /> Join a Friend's Room
             </div>
+            <form onSubmit={handleJoinByCode} style={{ display: 'flex', gap: 6 }}>
+              <input
+                className="input-field"
+                style={{ padding: '8px 10px', fontSize: '0.8rem' }}
+                placeholder="Paste invite link or room code..."
+                value={joinRoomInput}
+                onChange={(e) => setJoinRoomInput(e.target.value)}
+                required
+              />
+              <button type="submit" className="btn-primary" style={{ padding: '8px 14px', fontSize: '0.78rem' }}>
+                Join
+              </button>
+            </form>
           </div>
         </>
       )}

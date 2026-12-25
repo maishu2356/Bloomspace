@@ -57,17 +57,7 @@ const DAY_BUTTONS = [
   { label: 'Su', val: 0 },
 ];
 
-const DEFAULT_HABIT_TABS = [
-  'morning',
-  'study',
-  'fitness',
-  'wellness',
-  'self-care',
-  'detox',
-  'work',
-  'night',
-  'personal',
-];
+const DEFAULT_HABIT_TABS = ['general'];
 
 const PRIORITY_META: Record<HabitPriorityLevel, { color: string; label: string; rank: number }> = {
   high: { color: '#f43f5e', label: 'High', rank: 3 },
@@ -134,7 +124,7 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [icon, setIcon] = useState('✨');
-  const [category, setCategory] = useState('study');
+  const [category, setCategory] = useState('general');
   const [customCategoryInput, setCustomCategoryInput] = useState('');
   const [showModalAddCat, setShowModalAddCat] = useState(false);
   const [scheduleType, setScheduleType] = useState<HabitScheduleType>('weekdays');

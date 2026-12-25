@@ -40,7 +40,7 @@ interface PeriodTrackerPageProps {
   onToast: (msg: string) => void;
 }
 
-const DEFAULT_JOURNAL_TAGS = ['💭 Note', '✨ Win', '🙏 Grateful', '🎯 Remember'];
+const DEFAULT_JOURNAL_TAGS = ['💭 Note'];
 
 const MOOD_OPTIONS = [
   { label: 'Calm', emoji: '😌' },
