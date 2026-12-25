@@ -42,6 +42,7 @@ import {
   updateCloudPassword,
 } from './utils/supabaseClient';
 import { ALARM_TONES, playAlarmTone, playNotificationPing } from './utils/alarmSounds';
+import { initNativeAlarms, syncNativeAlarms } from './utils/nativeAlarms';
 
 const STORAGE_KEY = 'bloomspace_state_v3';
 const ONBOARDING_KEY = 'bloomspace_onboarded_v3';
@@ -243,6 +244,25 @@ export const App: React.FC = () => {
     }, 4200);
     return () => window.clearInterval(id);
   }, [ringingAlarm]);
+
+  // Initialize native Android OS alarm channels & listeners when running inside the APK
+  useEffect(() => {
+    initNativeAlarms(({ title, subtitle, isAlarm }) => {
+      if (isAlarm) {
+        setRingingAlarm({
+          id: 'native-' + Date.now(),
+          title,
+          subtitle,
+          page: 'calendar',
+        });
+      }
+    });
+  }, []);
+
+  // Keep native Android exact alarms synced whenever Calendar events or Study alarms change
+  useEffect(() => {
+    syncNativeAlarms(state);
+  }, [state.events, state.study.alarms, state.settings.notificationsEnabled, state.settings.discreetNotifications]);
 
   // Listen for Stop / Snooze taps from OS heads-up alarm notification over other apps
   useEffect(() => {
