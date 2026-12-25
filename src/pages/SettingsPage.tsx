@@ -633,7 +633,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <Plus size={14} /> Add
           </button>
         </form>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: 'flex',
+            gap: 6,
+            flexWrap: 'wrap',
+            maxHeight: 112,
+            overflowY: 'auto',
+            paddingRight: 4,
+            alignContent: 'flex-start',
+          }}
+        >
           {allTopics.map((cat) => {
             const on = settings.followedCategories.includes(cat);
             return (
