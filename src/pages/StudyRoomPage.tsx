@@ -63,50 +63,27 @@ interface RoomInfo {
   id: string;
   name: string;
   vibe: string;
-  activeCount: number;
   defaultMins: number;
-  peers: { name: string; emoji: string; task: string; mins: number }[];
 }
 
 const STUDY_ROOMS: RoomInfo[] = [
   {
     id: 'library',
-    name: 'Quiet Aesthetic Library',
-    vibe: 'Deep Focus · 50/10 Pomodoro',
-    activeCount: 124,
+    name: 'Deep Focus Session',
+    vibe: '50 min focus · 10 min break',
     defaultMins: 50,
-    peers: [
-      { name: 'Meera', emoji: '📚', task: 'DSA Practice', mins: 42 },
-      { name: 'Sophia', emoji: '🍵', task: 'Bio Notes', mins: 38 },
-      { name: 'Ananya', emoji: '💻', task: 'React Project', mins: 55 },
-      { name: 'Chloe', emoji: '📝', task: 'Essay Draft', mins: 19 },
-    ],
   },
   {
     id: 'five-am',
-    name: '5 AM Glow Club',
-    vibe: 'Morning Sprint · 25/5 Classic',
-    activeCount: 68,
+    name: 'Classic Pomodoro Sprint',
+    vibe: '25 min focus · 5 min break',
     defaultMins: 25,
-    peers: [
-      { name: 'Diya', emoji: '🌅', task: 'Aptitude Drills', mins: 21 },
-      { name: 'Hana', emoji: '🌸', task: 'Flashcards', mins: 34 },
-      { name: 'Riya', emoji: '✨', task: 'Prev Day Revision', mins: 16 },
-      { name: 'Zara', emoji: '☕', task: 'Reading Ch. 4', mins: 45 },
-    ],
   },
   {
     id: 'coding',
-    name: 'Aptitude & Career Sprint',
-    vibe: 'Interview Prep · 45/10 Focus',
-    activeCount: 93,
+    name: 'Extended Focus Block',
+    vibe: '45 min focus · 10 min break',
     defaultMins: 45,
-    peers: [
-      { name: 'Kavya', emoji: '🧠', task: 'Quant Aptitude', mins: 31 },
-      { name: 'Elena', emoji: '⚡', task: 'SQL Queries', mins: 27 },
-      { name: 'Nisha', emoji: '🎯', task: 'Portfolio UI', mins: 60 },
-      { name: 'Maya', emoji: '📘', task: 'Mock Test', mins: 14 },
-    ],
   },
 ];
 
@@ -578,7 +555,7 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
             }}
           >
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e' }} />
-            {activeRoom.activeCount + 1} studying live
+            Solo Focus Mode
           </span>
         </div>
 
@@ -674,48 +651,35 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
 
         <div>
           <div className="section-title" style={{ marginTop: 2 }}>
-            Studying Together Right Now
+            Your Focus Status
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <div className="card" style={{ padding: 12, border: '1.5px solid var(--accent-primary)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '1.35rem' }}>{state.settings.profile.avatarEmoji}</span>
-                <span
-                  style={{
-                    fontSize: '0.68rem',
-                    fontWeight: 700,
-                    color: running ? '#22c55e' : 'var(--text-muted)',
-                  }}
-                >
-                  {running ? 'FOCUSING' : 'READY'}
-                </span>
-              </div>
-              <div style={{ fontWeight: 700, fontSize: '0.84rem', marginTop: 6 }}>
-                You ({state.settings.profile.name})
-              </div>
-              <div
+          <div className="card" style={{ padding: 12, border: '1.5px solid var(--accent-primary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '1.35rem' }}>{state.settings.profile.avatarEmoji}</span>
+              <span
                 style={{
-                  fontSize: '0.72rem',
-                  color: 'var(--text-secondary)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  color: running ? '#22c55e' : 'var(--text-muted)',
                 }}
               >
-                {sessionGoal || 'Deep Work'}
-              </div>
+                {running ? 'FOCUSING' : 'READY'}
+              </span>
             </div>
-
-            {activeRoom.peers.map((p) => (
-              <div key={p.name} className="card" style={{ padding: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '1.35rem' }}>{p.emoji}</span>
-                  <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#22c55e' }}>{p.mins}m</span>
-                </div>
-                <div style={{ fontWeight: 700, fontSize: '0.84rem', marginTop: 6 }}>{p.name}</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{p.task}</div>
-              </div>
-            ))}
+            <div style={{ fontWeight: 700, fontSize: '0.84rem', marginTop: 6 }}>
+              {state.settings.profile.name || 'You'}
+            </div>
+            <div
+              style={{
+                fontSize: '0.72rem',
+                color: 'var(--text-secondary)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {sessionGoal || 'Solo Focus Session'}
+            </div>
           </div>
         </div>
       </div>
@@ -1071,7 +1035,7 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
 
           <div>
             <div className="section-title" style={{ marginTop: 2 }}>
-              Join an Online Study Room
+              Solo Focus Rooms
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {STUDY_ROOMS.map((room) => (
@@ -1089,26 +1053,13 @@ export const StudyRoomPage: React.FC<StudyRoomPageProps> = ({
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.93rem' }}>{room.name}</div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: 2 }}>{room.vibe}</div>
-                    <div
-                      style={{
-                        fontSize: '0.72rem',
-                        color: '#22c55e',
-                        fontWeight: 600,
-                        marginTop: 5,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <Users size={13} /> {room.activeCount} students focusing now
-                    </div>
                   </div>
                   <button
                     className="btn-primary"
                     style={{ padding: '9px 14px', fontSize: '0.8rem' }}
                     onClick={() => enterRoom(room)}
                   >
-                    Join
+                    Start
                   </button>
                 </div>
               ))}

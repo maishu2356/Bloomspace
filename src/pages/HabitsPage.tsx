@@ -93,29 +93,6 @@ function getHabitPriority(h: Habit): HabitPriorityLevel {
   return h.priority ? 'high' : 'none';
 }
 
-interface HabitTemplate {
-  group: 'Daily Protocols & Rituals' | 'Weekend Rituals' | 'Health';
-  icon: string;
-  title: string;
-  category: string;
-  defaultReminders?: string[];
-  defaultSchedule: HabitScheduleType;
-}
-
-const HABIT_TEMPLATES: HabitTemplate[] = [
-  { group: 'Daily Protocols & Rituals', icon: '✨', title: 'Read Affirmation & Gratitude', category: 'wellness', defaultReminders: ['06:00'], defaultSchedule: 'daily' },
-  { group: 'Daily Protocols & Rituals', icon: '🧴', title: 'Skincare & Haircare Routine', category: 'wellness', defaultReminders: ['21:30'], defaultSchedule: 'daily' },
-  { group: 'Daily Protocols & Rituals', icon: '🪶', title: 'Daily Journal & Reflection', category: 'wellness', defaultReminders: ['21:45'], defaultSchedule: 'daily' },
-  { group: 'Daily Protocols & Rituals', icon: '🌙', title: 'Sleep by 10 pm (No phone 15m)', category: 'detox', defaultReminders: ['21:45'], defaultSchedule: 'daily' },
-  { group: 'Weekend Rituals', icon: '📧', title: 'Emails & LinkedIn Check', category: 'study', defaultReminders: ['10:00'], defaultSchedule: 'weekends' },
-  { group: 'Weekend Rituals', icon: '🧺', title: 'Organize Clothes & Outfits for Week', category: 'morning', defaultReminders: ['17:00'], defaultSchedule: 'weekends' },
-  { group: 'Weekend Rituals', icon: '🪴', title: 'Table Clean & Study Desk Reset', category: 'morning', defaultReminders: ['11:00'], defaultSchedule: 'weekends' },
-  { group: 'Weekend Rituals', icon: '💅', title: 'Grooming + Deep Skincare & Haircare', category: 'wellness', defaultReminders: ['16:00'], defaultSchedule: 'weekends' },
-  { group: 'Weekend Rituals', icon: '💻', title: 'Weekend 3 hrs Study & Project Work', category: 'study', defaultReminders: ['09:30'], defaultSchedule: 'weekends' },
-  { group: 'Health', icon: '💧', title: 'Drink water, keep healthy', category: 'wellness', defaultReminders: ['08:00', '12:00', '16:00', '18:00'], defaultSchedule: 'daily' },
-  { group: 'Health', icon: '🧘‍♀️', title: '15 min Yoga / Stretch', category: 'wellness', defaultReminders: ['07:00'], defaultSchedule: 'daily' },
-];
-
 export const HabitsPage: React.FC<HabitsPageProps> = ({
   state,
   onSetHabitStatus,
@@ -152,7 +129,6 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
-  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
   // Add Habit form (Todoery + TickTick)
   const [title, setTitle] = useState('');
@@ -332,23 +308,6 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
     setReminderTimes(h.reminderTimes ?? []);
     setDraftSubtasks((h.subtasks ?? []).map((s) => s.text));
     setDraftSubtaskInput('');
-    setShowAddModal(true);
-  };
-
-  const openTemplateInCreator = (tpl: HabitTemplate) => {
-    setEditingHabitId(null);
-    setTitle(tpl.title);
-    setDescription('');
-    setIcon(tpl.icon);
-    setCategory(tpl.category);
-    setScheduleType(tpl.defaultSchedule);
-    setReminderTimes(tpl.defaultReminders ?? []);
-    setPriorityLevel('none');
-    setDurationStart('');
-    setDurationEnd('');
-    setDraftSubtasks([]);
-    setEndDate('');
-    setShowTemplatesModal(false);
     setShowAddModal(true);
   };
 
@@ -1093,7 +1052,7 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                 <input
                   className="input-field"
                   style={{ padding: '7px 10px', fontSize: '0.78rem' }}
-                  placeholder="New tab (e.g., Reading, Skincare, Coding)..."
+                  placeholder="New category..."
                   value={quickCatInput}
                   onChange={(e) => setQuickCatInput(e.target.value)}
                 />
@@ -1165,13 +1124,6 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                         <Archive size={12} /> {archivedHabits.length}
                       </button>
                     )}
-                    <button
-                      className="btn-soft"
-                      style={{ padding: '6px 10px', fontSize: '0.73rem', borderRadius: 999 }}
-                      onClick={() => setShowTemplatesModal(true)}
-                    >
-                      <Sparkles size={13} /> Templates
-                    </button>
                     <button
                       className="btn-primary"
                       style={{ padding: '6px 12px', fontSize: '0.73rem', borderRadius: 999 }}
@@ -1391,7 +1343,12 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
             <button
               className="btn-soft"
               style={{ padding: '6px 9px', fontSize: '0.72rem', borderRadius: 999 }}
-              onClick={() => setShowTemplatesModal(true)}
+              onClick={() => {
+                setEditingHabitId(null);
+                setTitle('');
+                setDescription('');
+                setShowAddModal(true);
+              }}
             >
               <Plus size={13} /> Ritual
             </button>
@@ -1832,53 +1789,6 @@ export const HabitsPage: React.FC<HabitsPageProps> = ({
                 ))}
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* HABITS TEMPLATE LIBRARY SHEET */}
-      {showTemplatesModal && (
-        <div className="sheet-backdrop" onClick={() => setShowTemplatesModal(false)}>
-          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-header">
-              <h3>Habits List (Templates ✨)</h3>
-              <button className="icon-btn" onClick={() => setShowTemplatesModal(false)}>
-                <X size={20} />
-              </button>
-            </div>
-            {(['Daily Protocols & Rituals', 'Weekend Rituals', 'Health'] as const).map((group) => (
-              <div key={group} style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                  {group}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                  {HABIT_TEMPLATES.filter((t) => t.group === group).map((tpl) => (
-                    <button
-                      key={tpl.title}
-                      onClick={() => openTemplateInCreator(tpl)}
-                      style={{
-                        border: '1px solid var(--border-subtle)',
-                        background: 'var(--bg-surface-soft)',
-                        borderRadius: 14,
-                        padding: '10px 12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        cursor: 'pointer',
-                        fontFamily: 'inherit',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      <span style={{ fontSize: '0.86rem', fontWeight: 600 }}>
-                        <span style={{ marginRight: 8 }}>{tpl.icon}</span>
-                        {tpl.title}
-                      </span>
-                      <Plus size={16} style={{ color: 'var(--accent-primary)' }} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       )}

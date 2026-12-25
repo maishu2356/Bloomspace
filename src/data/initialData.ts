@@ -562,16 +562,7 @@ export function createInitialState(): AppState {
       pinEnabled: false,
       pinCode: '1234',
     },
-    notifications: [
-      {
-        id: 'n-welcome',
-        title: 'Welcome to BloomSpace 🌸',
-        body: 'Start by adding your first habit, study session, or course timeline.',
-        time: 'Just now',
-        read: false,
-        page: 'habits',
-      },
-    ],
+    notifications: [],
     settings: {
       theme: 'misty-blush',
       darkMode: false,
@@ -581,9 +572,9 @@ export function createInitialState(): AppState {
       notificationsEnabled: false,
       profile: {
         name: '',
-        tagline: 'Becoming my best self, one calm day at a time ✨',
+        tagline: '',
         avatarEmoji: '🌸',
-        studyGoal: '60 mins focused study daily',
+        studyGoal: '',
       },
       githubSync: {
         token: '',
