@@ -5,6 +5,7 @@ import {
   sendPasswordResetEmail,
   signInWithCloud,
   signUpWithCloud,
+  syncUserToSupabase,
   updateCloudPassword,
   verifyRecoveryOtp,
 } from '../utils/supabaseClient';
@@ -190,6 +191,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       }
 
       if (res.needsEmailConfirm) {
+        // Still record the new user in public.bloomspace_users immediately on signup!
+        syncUserToSupabase({
+          name: name.trim(),
+          gender,
+          email: res.email ?? email.trim(),
+          theme: 'misty-blush',
+        });
         setAuthInfo(res.message);
         setAuthMode('signin');
         return;

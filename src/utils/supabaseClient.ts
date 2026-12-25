@@ -107,14 +107,16 @@ export interface SupabaseUserPayload {
 }
 
 export async function syncUserToSupabase(user: SupabaseUserPayload): Promise<void> {
-  const deviceId = getOrCreateDeviceId();
+  const cleanEmail = user.email?.trim().toLowerCase();
+  // Use email as unique key when available so multiple users on the same device each get their own row!
+  const recordKey = cleanEmail ? `usr_${cleanEmail}` : getOrCreateDeviceId();
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const geo = await detectApproximateLocation();
 
   try {
     await supabase.from('bloomspace_users').upsert(
       {
-        device_id: deviceId,
+        device_id: recordKey,
         name: user.name || 'Guest',
         gender: user.gender || 'unspecified',
         email: user.email || null,
